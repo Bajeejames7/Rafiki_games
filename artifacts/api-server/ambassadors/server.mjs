@@ -49929,7 +49929,20 @@ var RESTRICTIONS = {
   "analytics.view": { label: "Attendance analytics", permissions: [] },
   "parents.preview": { label: "Preview the parent view", permissions: [] }
 };
-var COACH_GRANTABLE = ["attendance.take", "players.register", "equipment.check", "reports.generate"];
+var COACH_GRANTABLE = [
+  "attendance.take",
+  "players.register",
+  "equipment.check",
+  "reports.generate"
+];
+var INTRAMURAL_PRIVILEGES = [
+  "can_edit_schedule",
+  "can_assign_coach_roles",
+  "can_manage_players_attendance",
+  "can_post_updates",
+  "can_manage_virtues_or_events",
+  "can_view_payment_status"
+];
 var COUNTRY_OVERRIDE = "country.override";
 var STAFF_BASE = [
   "sessions.view",
@@ -49941,6 +49954,19 @@ var STAFF_BASE = [
   "feedback.write",
   "injuries.report"
 ];
+function defaultPositionTitle(role, intramuralRole) {
+  if (role === "super_admin") return "Super Admin";
+  if (role === "admin") return "Admin";
+  if (role === "parent") return "Parent";
+  return intramuralRole === "coordinator" ? "Intramural Coordinator" : "Coach";
+}
+function authorOf(user, intramuralId) {
+  const ir = intramuralId ? user.intramuralRoles[intramuralId] : null;
+  return {
+    authorName: user.name,
+    authorTitle: user.positionTitle.trim() || defaultPositionTitle(user.role, ir)
+  };
+}
 var HttpError = class extends Error {
   constructor(status, message, body) {
     super(message);
@@ -49976,7 +50002,7 @@ function isCreatorEmail(email3) {
 }
 async function loadMe(userId) {
   const row = await one(
-    `SELECT id, email, phone, name, role, status, country_id AS "countryId",
+    `SELECT id, email, phone, name, position_title AS "positionTitle", role, status, country_id AS "countryId",
             must_change_password AS "mustChangePassword", token_version AS "tokenVersion"
        FROM users WHERE id = $1`,
     [userId]
@@ -49985,7 +50011,10 @@ async function loadMe(userId) {
   const isRealSuperAdmin = row.role === "super_admin" || isCreatorEmail(row.email);
   const isSuperAdmin = isRealSuperAdmin || row.role === "admin" && row.status === "active";
   const [assigned, grants, kids, restricted] = await Promise.all([
-    query(`SELECT intramural_id AS id FROM user_intramurals WHERE user_id = $1`, [userId]),
+    query(
+      `SELECT intramural_id AS id, intramural_role AS "intramuralRole" FROM user_intramurals WHERE user_id = $1`,
+      [userId]
+    ),
     query(
       `SELECT permission, intramural_id AS "intramuralId", expires_at AS "expiresAt"
          FROM user_permissions WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now())`,
@@ -49999,17 +50028,22 @@ async function loadMe(userId) {
     ) : Promise.resolve([]),
     row.role === "admin" && !isRealSuperAdmin ? query(`SELECT restriction FROM admin_restrictions WHERE user_id = $1`, [userId]) : Promise.resolve([])
   ]);
+  const intramuralRoles = {};
+  for (const a of assigned) intramuralRoles[a.id] = a.intramuralRole;
+  const assignedIds = assigned.map((a) => a.id);
   return {
     ...row,
+    positionTitle: row.positionTitle ?? "",
     role: isRealSuperAdmin ? "super_admin" : row.role,
     isSuperAdmin,
     isRealSuperAdmin,
     restrictions: restricted.map((r) => r.restriction).filter((r) => r in RESTRICTIONS),
     status: isRealSuperAdmin ? "active" : row.status,
-    intramurals: assigned.map((a) => a.id),
+    intramurals: assignedIds,
+    intramuralRoles,
     grants,
     children: kids.map((k) => k.id),
-    childIntramurals: [...new Set(kids.map((k) => k.intramuralId))]
+    childIntramurals: [.../* @__PURE__ */ new Set([...kids.map((k) => k.intramuralId), ...row.role === "parent" ? assignedIds : []])]
   };
 }
 function me(req) {
@@ -50039,9 +50073,6 @@ function allowed(user, restriction) {
 function requireAllowed(user, restriction) {
   if (!user.isSuperAdmin) throw new HttpError(403, "Only an Admin or Super Admin can do this");
   if (user.restrictions.includes(restriction)) throw new HttpError(403, `A Super Admin has switched off "${RESTRICTIONS[restriction].label}" for your account`);
-}
-function requireRealSuperAdmin(user) {
-  if (!user.isRealSuperAdmin) throw new HttpError(403, "Only the Super Admin can do this");
 }
 async function requireUser(req, _res, next) {
   const header = req.headers.authorization ?? "";
@@ -50081,11 +50112,23 @@ function canSeeIntramural(user, ref) {
   if (!user.intramurals.includes(ref.id)) return false;
   return ref.countryId === user.countryId || hasGrant(user, COUNTRY_OVERRIDE, null);
 }
+var PERMISSION_ALIASES = {
+  "schedules.edit": ["can_edit_schedule"],
+  "can_edit_schedule": ["schedules.edit"],
+  "roles.assign": ["can_assign_coach_roles"],
+  "can_assign_coach_roles": ["roles.assign"],
+  "attendance.take": ["can_manage_players_attendance"],
+  "players.register": ["can_manage_players_attendance"],
+  "can_manage_players_attendance": ["attendance.take", "players.register"],
+  "can_view_payment_status": ["payments.manage"]
+};
 function can(user, permission, ref) {
   if (user.isSuperAdmin) return !revokedForAdmin(user, permission);
   if (user.role === "parent" || !canSeeIntramural(user, ref)) return false;
   if (STAFF_BASE.includes(permission)) return true;
-  return hasGrant(user, permission, ref.id);
+  if (hasGrant(user, permission, ref.id)) return true;
+  const aliases = PERMISSION_ALIASES[permission];
+  return aliases ? aliases.some((a) => hasGrant(user, a, ref.id)) : false;
 }
 function revokedForAdmin(user, permission) {
   return user.restrictions.some((r) => RESTRICTIONS[r].permissions.includes(permission));
@@ -51946,9 +51989,9 @@ async function notify(userIds, n, client = getPool()) {
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return;
   await query(
-    `INSERT INTO notifications (user_id, kind, title, body, link, urgent)
-     SELECT unnest($1::int[]), $2, $3, $4, $5, $6`,
-    [ids, n.kind, n.title, n.body ?? "", n.link ?? "", n.urgent ?? false],
+    `INSERT INTO notifications (user_id, kind, title, body, link, urgent, author_name, author_title)
+     SELECT unnest($1::int[]), $2, $3, $4, $5, $6, $7, $8`,
+    [ids, n.kind, n.title, n.body ?? "", n.link ?? "", n.urgent ?? false, n.authorName ?? "", n.authorTitle ?? ""],
     client
   );
 }
@@ -51963,7 +52006,20 @@ async function parentsOf(playerId, client = getPool()) {
 async function parentsInIntramural(intramuralId) {
   const rows = await query(
     `SELECT DISTINCT pc.parent_id AS id FROM parent_children pc JOIN players p ON p.id = pc.player_id
-      WHERE p.intramural_id = $1 AND pc.verified_at IS NOT NULL`,
+      WHERE p.intramural_id = $1 AND pc.verified_at IS NOT NULL
+     UNION
+     SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+      WHERE ui.intramural_id = $1 AND u.role = 'parent' AND u.status = 'active'`,
+    [intramuralId]
+  );
+  return rows.map((r) => r.id);
+}
+async function staffInIntramural(intramuralId) {
+  const rows = await query(
+    `SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+      WHERE ui.intramural_id = $1 AND u.role IN ('coach', 'admin', 'super_admin') AND u.status = 'active'
+     UNION
+     SELECT u.id FROM users u WHERE u.role IN ('admin', 'super_admin') AND u.status = 'active'`,
     [intramuralId]
   );
   return rows.map((r) => r.id);
@@ -51988,11 +52044,75 @@ async function allAdmins() {
 
 // server/routes/intramurals.ts
 var import_express = __toESM(require_express2(), 1);
+
+// server/lib/termfees.ts
+var CONFIG_FIELDS = `
+  intramural_id AS "intramuralId", term_label AS "termLabel", fee_amount AS "feeAmount", method, paybill, till,
+  account_ref_format AS "accountRefFormat", to_char(deadline, 'YYYY-MM-DD') AS deadline, instructions, updated_at AS "updatedAt"`;
+async function paymentConfig(intramuralId) {
+  return await one(`SELECT ${CONFIG_FIELDS} FROM payment_configs WHERE intramural_id = $1`, [intramuralId]) ?? null;
+}
+async function ensureTermFees(intramuralIds) {
+  if (!intramuralIds.length) return;
+  await query(
+    `INSERT INTO fee_items (player_id, kind, title, amount, currency, due_date, term_key)
+     SELECT p.id, 'subscription', pc.term_label, pc.fee_amount, c.currency, pc.deadline, pc.term_label
+       FROM payment_configs pc
+       JOIN players p ON p.intramural_id = pc.intramural_id AND p.active
+       JOIN intramurals i ON i.id = pc.intramural_id JOIN countries c ON c.id = i.country_id
+      WHERE pc.intramural_id = ANY($1::int[]) AND pc.fee_amount IS NOT NULL AND pc.term_label <> ''
+     ON CONFLICT (player_id, term_key) WHERE term_key IS NOT NULL
+     DO UPDATE SET amount = EXCLUDED.amount, due_date = EXCLUDED.due_date, title = EXCLUDED.title`,
+    [intramuralIds]
+  );
+}
+function accountReference(format, p) {
+  const ref = (format || "{CODE}-{CHILD}").replaceAll("{CODE}", p.shortCode).replaceAll("{CHILD}", p.firstName).replaceAll("{ID}", String(p.id)).toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  return ref.slice(0, 12) || `AF${p.id}`;
+}
+async function paymentCard(playerId) {
+  const p = await one(
+    `SELECT p.id, p.first_name AS "firstName", p.intramural_id AS "intramuralId", i.short_code AS "shortCode", c.currency, c.mpesa
+       FROM players p JOIN intramurals i ON i.id = p.intramural_id JOIN countries c ON c.id = i.country_id WHERE p.id = $1`,
+    [playerId]
+  );
+  const config3 = await paymentConfig(p.intramuralId);
+  const totals = await one(
+    `SELECT coalesce((SELECT sum(amount) FROM fee_items WHERE player_id = $1), 0) AS charged,
+            coalesce((SELECT sum(amount) FROM payments WHERE player_id = $1 AND status = 'completed'), 0) AS paid,
+            (SELECT count(*) FROM payments WHERE player_id = $1 AND status = 'pending' AND created_at > now() - interval '10 minutes') AS pending`,
+    [playerId]
+  );
+  const termFee = config3?.termLabel ? await one(
+    `SELECT f.id, f.amount FROM fee_items f WHERE f.player_id = $1 AND f.term_key = $2`,
+    [playerId, config3.termLabel]
+  ) : null;
+  const balance = Math.max(0, Number(totals.charged) - Number(totals.paid));
+  const status = Number(totals.charged) === 0 ? "none" : balance <= 0 ? "paid" : Number(totals.pending) > 0 ? "pending" : Number(totals.paid) > 0 ? "partial" : "unpaid";
+  return {
+    currency: p.currency,
+    mpesaEnabled: p.mpesa,
+    termLabel: config3?.termLabel ?? "",
+    termFee: termFee ? Number(termFee.amount) : null,
+    deadline: config3?.deadline ?? null,
+    method: config3?.method ?? "paybill",
+    paybill: config3?.paybill ?? "",
+    till: config3?.till ?? "",
+    accountReference: accountReference(config3?.accountRefFormat ?? "", p),
+    instructions: config3?.instructions ?? "",
+    charged: Number(totals.charged),
+    paid: Number(totals.paid),
+    balance,
+    status
+  };
+}
+
+// server/routes/intramurals.ts
 var intramuralRoutes = (0, import_express.Router)();
 var INTRAMURAL_FIELDS = `
   i.id, i.slug, i.name, i.short_code AS "shortCode", i.kind, i.color, i.logo, i.coordinator_name AS "coordinatorName",
   i.session_weekday AS "sessionWeekday", to_char(i.session_start, 'HH24:MI') AS "sessionStart",
-  to_char(i.session_end, 'HH24:MI') AS "sessionEnd", i.location, i.dress_code AS "dressCode",
+  to_char(i.session_end, 'HH24:MI') AS "sessionEnd", i.location, i.dress_code AS "dressCode", i.requirements,
   i.availability_options AS "availabilityOptions", i.default_roles AS "defaultRoles",
   i.default_schedule AS "defaultSchedule", i.teams, i.categories, i.archived, i.program_mode AS "programMode",
   to_char(i.term_start, 'YYYY-MM-DD') AS "termStart", to_char(i.term_end, 'YYYY-MM-DD') AS "termEnd",
@@ -52069,7 +52189,8 @@ function permissionsHere(user, ref) {
     "virtues.score",
     "feedback.write",
     "injuries.report",
-    "availability.answer"
+    "availability.answer",
+    ...INTRAMURAL_PRIVILEGES
   ];
   return all.filter((p) => can(user, p, ref));
 }
@@ -52084,7 +52205,11 @@ intramuralRoutes.get("/intramurals/:id", async (req, res) => {
        FROM airtable_configs WHERE intramural_id = $1`,
     [id]
   );
-  const mine = await one(`SELECT age_groups AS "ageGroups" FROM user_intramurals WHERE user_id = $1 AND intramural_id = $2`, [user.id, id]);
+  const mine = await one(
+    `SELECT age_groups AS "ageGroups", intramural_role AS "intramuralRole" FROM user_intramurals WHERE user_id = $1 AND intramural_id = $2`,
+    [user.id, id]
+  );
+  const payCfg = await paymentConfig(id);
   const result = {
     ...row,
     // Clubs don't use the 4 Virtue Teams.
@@ -52093,7 +52218,9 @@ intramuralRoutes.get("/intramurals/:id", async (req, res) => {
     myPermissions: permissionsHere(user, ref),
     // The age groups this coach works with here (empty = all).
     myAgeGroups: mine?.ageGroups ?? [],
-    assigned: !!mine
+    myIntramuralRole: mine?.intramuralRole ?? null,
+    assigned: !!mine,
+    paymentConfig: payCfg
   };
   result.airtable = can(user, "airtable.manage", ref) ? air : { formUrl: air?.formUrl ?? "", searchEnabled: Boolean(air?.baseId && air?.tableName && (air?.hasToken || process.env.AIRTABLE_API_KEY)) };
   if (user.role !== "parent") {
@@ -52102,6 +52229,13 @@ intramuralRoutes.get("/intramurals/:id", async (req, res) => {
   res.json(result);
 });
 var timeString = external_exports.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 15:15");
+var requirementsInput = external_exports.object({
+  kit: external_exports.string().max(500).default(""),
+  gearRules: external_exports.string().max(500).default(""),
+  arrivalTime: external_exports.string().max(300).default(""),
+  fieldRules: external_exports.string().max(800).default(""),
+  notes: external_exports.string().max(1e3).default("")
+}).partial();
 var setupInput = external_exports.object({
   name: external_exports.string().trim().min(2).max(80),
   shortCode: external_exports.string().trim().min(1).max(6),
@@ -52112,6 +52246,7 @@ var setupInput = external_exports.object({
   sessionEnd: timeString,
   location: external_exports.string().max(200),
   dressCode: external_exports.string().max(300),
+  requirements: requirementsInput,
   defaultSchedule: external_exports.array(external_exports.object({ time: timeString, activity: external_exports.string().trim().min(1).max(200) })).max(40),
   defaultRoles: external_exports.array(external_exports.string().trim().min(1).max(60)).max(20),
   categories: external_exports.array(external_exports.string().trim().min(1).max(40)).max(20),
@@ -52138,6 +52273,7 @@ intramuralRoutes.patch("/intramurals/:id", async (req, res) => {
     session_end: s.sessionEnd,
     location: s.location,
     dress_code: s.dressCode,
+    requirements: s.requirements && JSON.stringify(s.requirements),
     default_schedule: s.defaultSchedule && JSON.stringify([...s.defaultSchedule].sort((a, b) => a.time.localeCompare(b.time))),
     default_roles: s.defaultRoles && JSON.stringify(s.defaultRoles),
     categories: s.categories && JSON.stringify(s.categories),
@@ -52225,68 +52361,6 @@ intramuralRoutes.get("/intramurals/:id/summary", async (req, res) => {
   res.json({ ...row, pendingParents });
 });
 
-// server/lib/termfees.ts
-var CONFIG_FIELDS = `
-  intramural_id AS "intramuralId", term_label AS "termLabel", fee_amount AS "feeAmount", method, paybill, till,
-  account_ref_format AS "accountRefFormat", to_char(deadline, 'YYYY-MM-DD') AS deadline, instructions, updated_at AS "updatedAt"`;
-async function paymentConfig(intramuralId) {
-  return await one(`SELECT ${CONFIG_FIELDS} FROM payment_configs WHERE intramural_id = $1`, [intramuralId]) ?? null;
-}
-async function ensureTermFees(intramuralIds) {
-  if (!intramuralIds.length) return;
-  await query(
-    `INSERT INTO fee_items (player_id, kind, title, amount, currency, due_date, term_key)
-     SELECT p.id, 'subscription', pc.term_label, pc.fee_amount, c.currency, pc.deadline, pc.term_label
-       FROM payment_configs pc
-       JOIN players p ON p.intramural_id = pc.intramural_id AND p.active
-       JOIN intramurals i ON i.id = pc.intramural_id JOIN countries c ON c.id = i.country_id
-      WHERE pc.intramural_id = ANY($1::int[]) AND pc.fee_amount IS NOT NULL AND pc.term_label <> ''
-     ON CONFLICT (player_id, term_key) WHERE term_key IS NOT NULL
-     DO UPDATE SET amount = EXCLUDED.amount, due_date = EXCLUDED.due_date, title = EXCLUDED.title`,
-    [intramuralIds]
-  );
-}
-function accountReference(format, p) {
-  const ref = (format || "{CODE}-{CHILD}").replaceAll("{CODE}", p.shortCode).replaceAll("{CHILD}", p.firstName).replaceAll("{ID}", String(p.id)).toUpperCase().replace(/[^A-Z0-9-]/g, "");
-  return ref.slice(0, 12) || `AF${p.id}`;
-}
-async function paymentCard(playerId) {
-  const p = await one(
-    `SELECT p.id, p.first_name AS "firstName", p.intramural_id AS "intramuralId", i.short_code AS "shortCode", c.currency, c.mpesa
-       FROM players p JOIN intramurals i ON i.id = p.intramural_id JOIN countries c ON c.id = i.country_id WHERE p.id = $1`,
-    [playerId]
-  );
-  const config3 = await paymentConfig(p.intramuralId);
-  const totals = await one(
-    `SELECT coalesce((SELECT sum(amount) FROM fee_items WHERE player_id = $1), 0) AS charged,
-            coalesce((SELECT sum(amount) FROM payments WHERE player_id = $1 AND status = 'completed'), 0) AS paid,
-            (SELECT count(*) FROM payments WHERE player_id = $1 AND status = 'pending' AND created_at > now() - interval '10 minutes') AS pending`,
-    [playerId]
-  );
-  const termFee = config3?.termLabel ? await one(
-    `SELECT f.id, f.amount FROM fee_items f WHERE f.player_id = $1 AND f.term_key = $2`,
-    [playerId, config3.termLabel]
-  ) : null;
-  const balance = Math.max(0, Number(totals.charged) - Number(totals.paid));
-  const status = Number(totals.charged) === 0 ? "none" : balance <= 0 ? "paid" : Number(totals.pending) > 0 ? "pending" : Number(totals.paid) > 0 ? "partial" : "unpaid";
-  return {
-    currency: p.currency,
-    mpesaEnabled: p.mpesa,
-    termLabel: config3?.termLabel ?? "",
-    termFee: termFee ? Number(termFee.amount) : null,
-    deadline: config3?.deadline ?? null,
-    method: config3?.method ?? "paybill",
-    paybill: config3?.paybill ?? "",
-    till: config3?.till ?? "",
-    accountReference: accountReference(config3?.accountRefFormat ?? "", p),
-    instructions: config3?.instructions ?? "",
-    charged: Number(totals.charged),
-    paid: Number(totals.paid),
-    balance,
-    status
-  };
-}
-
 // server/demo.ts
 var DEMO_PASSWORD = "ambassadors1";
 var DEMO_ACCOUNTS = [
@@ -52302,22 +52376,30 @@ async function seedDemo() {
   const rafiki = (await one(`SELECT id FROM intramurals WHERE slug = 'rafiki'`)).id;
   await query(`UPDATE intramurals SET location = 'Rafiki main field', dress_code = 'Navy training top, shorts, shin guards, water bottle' WHERE id = $1`, [rafiki]);
   const hash3 = await bcryptjs_default.hash(DEMO_PASSWORD, 10);
-  async function user(email3, name, phone, role, status = "active") {
+  async function user(email3, name, phone, role, status = "active", positionTitle = "") {
     const row = await one(
-      `INSERT INTO users (email, phone, name, password_hash, role, status, country_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT (lower(email)) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
-      [email3, phone, name, hash3, role, status, ke]
+      `INSERT INTO users (email, phone, name, position_title, password_hash, role, status, country_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (lower(email)) DO UPDATE SET name = EXCLUDED.name, position_title = EXCLUDED.position_title RETURNING id`,
+      [email3, phone, name, positionTitle, hash3, role, status, ke]
     );
     return row.id;
   }
-  const creator = await user(DEMO_ACCOUNTS[0].email, "Abel Kamau", "+254700100100", "super_admin");
-  const admin = await user(DEMO_ACCOUNTS[1].email, "Kate Agosa", "+254700100101", "admin");
-  const coachA = await user(DEMO_ACCOUNTS[2].email, "Denilson Mwenjwa", "+254700100102", "coach");
-  const coachB = await user("faith@demo.ambassadors", "Faith Wambui", "+254700100103", "coach");
+  const creator = await user(DEMO_ACCOUNTS[0].email, "Abel Kamau", "+254700100100", "super_admin", "active", "Super Admin");
+  const admin = await user(DEMO_ACCOUNTS[1].email, "Kate Agosa", "+254700100101", "admin", "active", "Human Resource");
+  const coachA = await user(DEMO_ACCOUNTS[2].email, "Denilson Mwenjwa", "+254700100102", "coach", "active", "Intramural Coordinator");
+  const coachB = await user("faith@demo.ambassadors", "Faith Wambui", "+254700100103", "coach", "active", "Head Coach");
   const parent = await user(DEMO_ACCOUNTS[3].email, "Grace Otieno", "+254711111111", "parent");
-  for (const u of [admin, coachA, coachB]) await query(`INSERT INTO user_intramurals VALUES ($1,$2) ON CONFLICT DO NOTHING`, [u, rafiki]);
+  await query(`INSERT INTO user_intramurals (user_id, intramural_id, intramural_role) VALUES ($1,$2,'coordinator') ON CONFLICT DO NOTHING`, [admin, rafiki]);
+  await query(`INSERT INTO user_intramurals (user_id, intramural_id, intramural_role) VALUES ($1,$2,'coordinator') ON CONFLICT DO NOTHING`, [coachA, rafiki]);
+  await query(`INSERT INTO user_intramurals (user_id, intramural_id, intramural_role) VALUES ($1,$2,'coach') ON CONFLICT DO NOTHING`, [coachB, rafiki]);
   await query(`INSERT INTO user_permissions (user_id, permission) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, [admin, [...ADMIN_PERMISSIONS]]);
-  await query(`INSERT INTO user_permissions (user_id, permission, intramural_id, granted_by) VALUES ($1,'attendance.take',$2,$3),($1,'players.register',$2,$3),($1,'equipment.check',$2,$3) ON CONFLICT DO NOTHING`, [coachA, rafiki, admin]);
+  await query(
+    `INSERT INTO user_permissions (user_id, permission, intramural_id, granted_by)
+     VALUES ($1,'attendance.take',$2,$3),($1,'players.register',$2,$3),($1,'equipment.check',$2,$3),
+            ($1,'can_manage_players_attendance',$2,$3),($1,'can_post_updates',$2,$3),($1,'can_manage_virtues_or_events',$2,$3)
+     ON CONFLICT DO NOTHING`,
+    [coachA, rafiki, admin]
+  );
   const names = [
     ["Amani", "Otieno", "U9", "wisdom"],
     ["Neema", "Otieno", "U7", "justice"],
@@ -52411,10 +52493,16 @@ async function seedDemo() {
   await query(`INSERT INTO sessions (intramural_id, date, kind, title, opponent, start_time, end_time, location, dress_code, travel_notes, roles, version)
     VALUES ($1,$2,'match','','Daniels School',time '09:30',time '12:00','Daniels School main pitch','Full navy match kit','Bus leaves the Rafiki front gate at 8:15 AM. Pick-up back at Rafiki at 12:45 PM.','[]',2)
     ON CONFLICT DO NOTHING`, [rafiki, nextWeekday(6, addDays(t, 1))]);
-  await query(`INSERT INTO notifications (user_id, kind, title, body, link, urgent) VALUES
-    ($1,'award','Amani received the Fortitude Award! \u{1F3C5}','Kept encouraging his team after going 2\u20130 down.','/child/' || $2::text, false),
+  await query(`INSERT INTO notifications (user_id, kind, title, body, link, urgent, author_name, author_title) VALUES
+    ($1,'award','Amani received the Fortitude Award! \u{1F3C5}','Kept encouraging his team after going 2\u20130 down.','/child/' || $2::text, false, 'Denilson Mwenjwa', 'Intramural Coordinator'),
     ($1,'schedule','Match vs Daniels School on Saturday','9:30 AM \u2013 12:00 PM
-Daniels School main pitch','/schedule', false)`, [parent, amani]);
+Daniels School main pitch','/schedule', false, 'Kate Agosa', 'Human Resource')`, [parent, amani]);
+  await query(
+    `INSERT INTO team_updates (intramural_id, author_id, author_name, author_title, audience, title, body, urgent) VALUES
+      ($1, $2, 'Kate Agosa', 'Human Resource', 'all', 'Term 3 Kit & Shin Guards Reminder', 'Please ensure every player brings shin guards, navy kit, and a labelled water bottle for Tuesday sessions.', false),
+      ($1, $3, 'Denilson Mwenjwa', 'Intramural Coordinator', 'parents', 'Saturday Match Bus Departure', 'The school bus leaves the Rafiki front gate at 8:15 AM sharp for the match at The Daniels Schools.', true)`,
+    [rafiki, admin, coachA]
+  );
   return true;
 }
 async function seedDemoExtras() {
@@ -52526,6 +52614,41 @@ async function seedDemoTerm() {
      ON CONFLICT DO NOTHING`
   );
   await query(`INSERT INTO app_settings (key, value) VALUES ('demo_term_seeded', '1') ON CONFLICT DO NOTHING`);
+}
+async function seedDemoTitles() {
+  if (await one(`SELECT 1 FROM app_settings WHERE key = 'demo_titles_seeded'`)) return;
+  const rafiki = await one(`SELECT id FROM intramurals WHERE slug = 'rafiki'`);
+  if (!rafiki) return;
+  const titles = [
+    [DEMO_ACCOUNTS[0].email, "Super Admin"],
+    [DEMO_ACCOUNTS[1].email, "Human Resource"],
+    [DEMO_ACCOUNTS[2].email, "Intramural Coordinator"],
+    ["faith@demo.ambassadors", "Head Coach"]
+  ];
+  for (const [email3, title] of titles) {
+    await query(`UPDATE users SET position_title = $2 WHERE lower(email) = lower($1) AND position_title = ''`, [email3, title]);
+  }
+  const admin = await one(`SELECT id FROM users WHERE lower(email) = lower($1)`, [DEMO_ACCOUNTS[1].email]);
+  const coach = await one(`SELECT id FROM users WHERE lower(email) = lower($1)`, [DEMO_ACCOUNTS[2].email]);
+  if (coach) {
+    await query(`UPDATE user_intramurals SET intramural_role = 'coordinator' WHERE user_id = $1 AND intramural_id = $2`, [coach.id, rafiki.id]);
+    await query(
+      `INSERT INTO user_permissions (user_id, permission, intramural_id, granted_by)
+       VALUES ($1,'can_manage_players_attendance',$2,$3),($1,'can_post_updates',$2,$3),($1,'can_manage_virtues_or_events',$2,$3)
+       ON CONFLICT DO NOTHING`,
+      [coach.id, rafiki.id, admin?.id ?? null]
+    );
+  }
+  const hasUpdates = await one(`SELECT 1 FROM team_updates WHERE intramural_id = $1 LIMIT 1`, [rafiki.id]);
+  if (!hasUpdates && admin && coach) {
+    await query(
+      `INSERT INTO team_updates (intramural_id, author_id, author_name, author_title, audience, title, body, urgent) VALUES
+        ($1, $2, 'Kate Agosa', 'Human Resource', 'all', 'Term 3 Kit & Shin Guards Reminder', 'Please ensure every player brings shin guards, navy kit, and a labelled water bottle for Tuesday sessions.', false),
+        ($1, $3, 'Denilson Mwenjwa', 'Intramural Coordinator', 'parents', 'Saturday Match Bus Departure', 'The school bus leaves the Rafiki front gate at 8:15 AM sharp for the match at The Daniels Schools.', true)`,
+      [rafiki.id, admin.id, coach.id]
+    );
+  }
+  await query(`INSERT INTO app_settings (key, value) VALUES ('demo_titles_seeded', '1') ON CONFLICT DO NOTHING`);
 }
 
 // server/routes/auth.ts
@@ -52639,7 +52762,8 @@ accountRoutes.get("/me", (req, res) => {
 });
 var profileInput = external_exports.object({
   name: external_exports.string().trim().min(2).max(100).optional(),
-  phone: external_exports.string().trim().min(6).max(30).optional()
+  phone: external_exports.string().trim().min(6).max(30).optional(),
+  positionTitle: external_exports.string().trim().max(80).optional()
 });
 accountRoutes.patch("/me", async (req, res) => {
   const user = me(req);
@@ -52647,11 +52771,15 @@ accountRoutes.patch("/me", async (req, res) => {
   const prefix = (await one(`SELECT phone_prefix AS p FROM countries WHERE id = $1`, [user.countryId]))?.p ?? "+254";
   const phone = input2.phone ? normalizePhone(input2.phone, prefix) : void 0;
   if (input2.phone && !phone) throw new HttpError(400, "That phone number does not look right");
-  await query(`UPDATE users SET name = coalesce($2, name), phone = coalesce($3, phone) WHERE id = $1`, [
-    user.id,
-    input2.name ? titleCaseName(input2.name) : null,
-    phone ?? null
-  ]).catch(duplicateMessage);
+  await query(
+    `UPDATE users SET name = coalesce($2, name), phone = coalesce($3, phone), position_title = coalesce($4, position_title) WHERE id = $1`,
+    [
+      user.id,
+      input2.name ? titleCaseName(input2.name) : null,
+      phone ?? null,
+      user.role !== "parent" && input2.positionTitle !== void 0 ? input2.positionTitle : null
+    ]
+  ).catch(duplicateMessage);
   res.json(await loadMe(user.id));
 });
 accountRoutes.post("/me/password", async (req, res) => {
@@ -52704,18 +52832,25 @@ creatorRoutes.use("/creator", (req, _res, next) => {
   if (area) requireAllowed(user, area);
   next();
 });
-function guardAdminAccounts(actor, roles) {
-  if (actor.isRealSuperAdmin) return;
-  if (roles.some((r) => r === "admin" || r === "super_admin")) {
-    throw new HttpError(403, "Only the Super Admin can add, change or remove Admin and Super Admin accounts");
-  }
+function guardAdminAccounts(_actor, _roles) {
 }
 creatorRoutes.get("/creator/users", async (req, res) => {
   const countryId = req.query.countryId ? Number(req.query.countryId) : null;
   const users = await query(
-    `SELECT u.id, u.email, u.phone, u.name, u.role, u.status, u.country_id AS "countryId", c.name AS country, u.created_at AS "createdAt",
+    `SELECT u.id, u.email, u.phone, u.name, u.position_title AS "positionTitle", u.role, u.status, u.country_id AS "countryId", c.name AS country, u.created_at AS "createdAt",
             coalesce((SELECT array_agg(intramural_id ORDER BY intramural_id) FROM user_intramurals WHERE user_id = u.id), '{}') AS intramurals,
-            coalesce((SELECT json_agg(json_build_object('intramuralId', ui.intramural_id, 'ageGroups', ui.age_groups) ORDER BY ui.intramural_id)
+            coalesce((SELECT json_agg(json_build_object(
+                          'intramuralId', ui.intramural_id,
+                          'intramuralRole', ui.intramural_role,
+                          'ageGroups', ui.age_groups,
+                          'privileges', coalesce((
+                            SELECT array_agg(up.permission ORDER BY up.permission)
+                              FROM user_permissions up
+                             WHERE up.user_id = u.id AND up.intramural_id = ui.intramural_id
+                               AND up.permission = ANY($3::text[])
+                               AND (up.expires_at IS NULL OR up.expires_at > now())
+                          ), '{}')
+                        ) ORDER BY ui.intramural_id)
                         FROM user_intramurals ui WHERE ui.user_id = u.id), '[]') AS assignments,
             coalesce((SELECT json_agg(json_build_object('permission', permission, 'intramuralId', intramural_id, 'expiresAt', expires_at))
                         FROM user_permissions WHERE user_id = u.id AND (expires_at IS NULL OR expires_at > now())), '[]') AS grants,
@@ -52724,18 +52859,26 @@ creatorRoutes.get("/creator/users", async (req, res) => {
       WHERE ($1::int IS NULL OR u.country_id = $1)
         AND ($2::text IS NULL OR ($2 = 'parents') = (u.role = 'parent'))
       ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'coach' THEN 2 ELSE 3 END, u.name`,
-    [countryId, req.query.kind === "staff" || req.query.kind === "parents" ? String(req.query.kind) : null]
+    [countryId, req.query.kind === "staff" || req.query.kind === "parents" ? String(req.query.kind) : null, [...INTRAMURAL_PRIVILEGES]]
   );
   res.json(users.map((u) => ({ ...u, isCreator: isCreatorEmail(u.email) })));
 });
+var assignmentItemInput = external_exports.object({
+  intramuralId: external_exports.number().int(),
+  intramuralRole: external_exports.enum(["coach", "coordinator"]).default("coach"),
+  ageGroups: external_exports.array(external_exports.enum(AGE_GROUPS)).max(AGE_GROUPS.length).default([]),
+  privileges: external_exports.array(external_exports.enum(INTRAMURAL_PRIVILEGES)).max(INTRAMURAL_PRIVILEGES.length).optional()
+});
 var createInput = external_exports.object({
   name: external_exports.string().trim().min(2).max(100),
+  positionTitle: external_exports.string().trim().max(80).default(""),
   email: external_exports.email(),
   phone: external_exports.string().trim().max(30).default(""),
   role: external_exports.enum(["super_admin", "admin", "coach", "parent"]),
   countryId: external_exports.number().int(),
   /** Optional temporary password chosen by the admin (else one is generated). */
-  password: external_exports.string().min(8, "Temporary passwords need at least 8 characters").max(100).optional()
+  password: external_exports.string().min(8, "Temporary passwords need at least 8 characters").max(100).optional(),
+  assignments: external_exports.array(assignmentItemInput).max(200).optional()
 });
 creatorRoutes.post("/creator/users", async (req, res) => {
   const actor = me(req);
@@ -52746,18 +52889,43 @@ creatorRoutes.post("/creator/users", async (req, res) => {
   const phone = input2.phone ? normalizePhone(input2.phone, country.prefix) : null;
   if (input2.phone && !phone) throw new HttpError(400, "That phone number does not look right");
   const temporary = input2.password ?? randomBytes3(6).toString("base64url");
-  const row = await one(
-    `INSERT INTO users (email, phone, name, password_hash, role, status, country_id, must_change_password)
-     VALUES ($1,$2,$3,$4,$5,'active',$6,true) RETURNING id`,
-    [normalizeEmail(input2.email), phone, titleCaseName(input2.name), await bcryptjs_default.hash(temporary, 10), input2.role, input2.countryId]
-  ).catch((err) => {
-    if (err.code === "23505") throw new HttpError(409, "An account with this email or phone already exists");
-    throw err;
+  const row = await transaction(async (c) => {
+    const created = (await c.query(
+      `INSERT INTO users (email, phone, name, position_title, password_hash, role, status, country_id, must_change_password)
+           VALUES ($1,$2,$3,$4,$5,$6,'active',$7,true) RETURNING id`,
+      [normalizeEmail(input2.email), phone, titleCaseName(input2.name), input2.positionTitle, await bcryptjs_default.hash(temporary, 10), input2.role, input2.countryId]
+    ).catch((err) => {
+      if (err.code === "23505") throw new HttpError(409, "An account with this email or phone already exists");
+      throw err;
+    })).rows[0];
+    if (input2.role === "admin") {
+      await c.query(
+        `INSERT INTO user_permissions (user_id, permission, granted_by) SELECT $1, unnest($2::text[]), $3 ON CONFLICT DO NOTHING`,
+        [created.id, [...ADMIN_PERMISSIONS], actor.id]
+      );
+    }
+    if (input2.assignments?.length) {
+      for (const a of input2.assignments) {
+        await c.query(
+          `INSERT INTO user_intramurals (user_id, intramural_id, intramural_role, age_groups) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+          [created.id, a.intramuralId, a.intramuralRole, a.ageGroups]
+        );
+        for (const perm of a.privileges ?? []) {
+          await c.query(
+            `INSERT INTO user_permissions (user_id, permission, intramural_id, granted_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+            [created.id, perm, a.intramuralId, actor.id]
+          );
+        }
+      }
+    }
+    return created;
   });
-  await audit(actor.id, "user_created", { userId: row.id, role: input2.role });
+  await audit(actor.id, "user_created", { userId: row.id, role: input2.role, positionTitle: input2.positionTitle });
   res.status(201).json({ id: row.id, temporaryPassword: temporary });
 });
 var updateInput = external_exports.object({
+  name: external_exports.string().trim().min(2).max(100).optional(),
+  positionTitle: external_exports.string().trim().max(80).optional(),
   role: external_exports.enum(["super_admin", "admin", "coach", "parent"]).optional(),
   status: external_exports.enum(["pending", "active", "suspended"]).optional(),
   countryId: external_exports.number().int().optional()
@@ -52770,13 +52938,18 @@ creatorRoutes.patch("/creator/users/:id", async (req, res) => {
   if (!target) throw new HttpError(404, "That person does not exist");
   guardAdminAccounts(actor, [target.role, input2.role]);
   if (isCreatorEmail(target.email) && (input2.role || input2.status)) throw new HttpError(400, "The creator's role is set by CREATOR_EMAIL and cannot be changed here");
-  if (id === actor.id && input2.role && input2.role !== "super_admin") throw new HttpError(400, "Ask another Super Admin to change your own role");
+  if (id === actor.id && input2.role && input2.role !== target.role) throw new HttpError(400, "Ask another Admin to change your own role");
   await transaction(async (c) => {
     await c.query(
-      `UPDATE users SET role = coalesce($2, role), status = coalesce($3, status), country_id = coalesce($4, country_id),
-              token_version = CASE WHEN $2 IS DISTINCT FROM NULL AND $2 <> role THEN token_version + 1 ELSE token_version END
+      `UPDATE users SET
+              name = coalesce($2, name),
+              position_title = coalesce($3, position_title),
+              role = coalesce($4, role),
+              status = coalesce($5, status),
+              country_id = coalesce($6, country_id),
+              token_version = CASE WHEN $4 IS DISTINCT FROM NULL AND $4 <> role THEN token_version + 1 ELSE token_version END
         WHERE id = $1`,
-      [id, input2.role ?? null, input2.status ?? null, input2.countryId ?? null]
+      [id, input2.name ? titleCaseName(input2.name) : null, input2.positionTitle ?? null, input2.role ?? null, input2.status ?? null, input2.countryId ?? null]
     );
     if (input2.role === "admin" && target.role !== "admin") {
       await c.query(
@@ -52791,7 +52964,12 @@ creatorRoutes.patch("/creator/users/:id", async (req, res) => {
   });
   await audit(actor.id, "user_updated", { userId: id, ...input2 });
   if (input2.role && input2.role !== target.role) {
-    await notify([id], { kind: "privileges", title: `Your role is now ${input2.role.replace("_", " ")}`, body: "Sign in again to see the change." });
+    await notify([id], {
+      kind: "privileges",
+      title: `Your role is now ${input2.role.replace("_", " ")}`,
+      body: "Sign in again to see the change.",
+      ...authorOf(actor)
+    });
   }
   res.json({ ok: true });
 });
@@ -52954,7 +53132,7 @@ creatorRoutes.post("/creator/users/:id/password", async (req, res) => {
   res.json({ temporaryPassword: temporary });
 });
 var assignmentsInput = external_exports.object({
-  assignments: external_exports.array(external_exports.object({ intramuralId: external_exports.number().int(), ageGroups: external_exports.array(external_exports.enum(AGE_GROUPS)).max(AGE_GROUPS.length).default([]) })).max(200)
+  assignments: external_exports.array(assignmentItemInput).max(200)
 });
 creatorRoutes.put("/creator/users/:id/assignments", async (req, res) => {
   const actor = me(req);
@@ -52963,18 +53141,33 @@ creatorRoutes.put("/creator/users/:id/assignments", async (req, res) => {
   const target = await one(`SELECT role FROM users WHERE id = $1`, [id]);
   if (!target) throw new HttpError(404, "That person does not exist");
   guardAdminAccounts(actor, [target.role]);
-  if (target.role === "parent") throw new HttpError(400, "Parents are linked to children, not assigned to schools");
+  if (target.role === "parent") throw new HttpError(400, "Parents are linked through the Parents tab");
   await transaction(async (c) => {
     await c.query(`DELETE FROM user_intramurals WHERE user_id = $1`, [id]);
     for (const a of assignments) {
-      await c.query(`INSERT INTO user_intramurals (user_id, intramural_id, age_groups) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [id, a.intramuralId, a.ageGroups]);
+      await c.query(
+        `INSERT INTO user_intramurals (user_id, intramural_id, intramural_role, age_groups) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+        [id, a.intramuralId, a.intramuralRole, a.ageGroups]
+      );
+      if (a.privileges !== void 0) {
+        await c.query(
+          `DELETE FROM user_permissions WHERE user_id = $1 AND intramural_id = $2 AND permission = ANY($3::text[])`,
+          [id, a.intramuralId, [...INTRAMURAL_PRIVILEGES]]
+        );
+        for (const perm of a.privileges) {
+          await c.query(
+            `INSERT INTO user_permissions (user_id, permission, intramural_id, granted_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+            [id, perm, a.intramuralId, actor.id]
+          );
+        }
+      }
     }
     await c.query(
       `DELETE FROM user_permissions WHERE user_id = $1 AND intramural_id IS NOT NULL AND NOT (intramural_id = ANY($2::int[]))`,
       [id, assignments.map((a) => a.intramuralId)]
     );
   });
-  await notify([id], { kind: "privileges", title: "Your coaching assignments changed", link: "/" });
+  await notify([id], { kind: "privileges", title: "Your coaching assignments changed", link: "/", ...authorOf(actor) });
   await audit(actor.id, "assignments_set", { userId: id, assignments });
   res.json({ ok: true });
 });
@@ -52983,8 +53176,9 @@ creatorRoutes.get("/creator/parents", async (_req, res) => {
     await query(
       `SELECT u.id, u.name, u.email, u.phone, u.status, u.country_id AS "countryId", u.created_at AS "createdAt",
               u.must_change_password AS "mustChangePassword",
+              coalesce((SELECT array_agg(intramural_id ORDER BY intramural_id) FROM user_intramurals WHERE user_id = u.id), '{}') AS intramurals,
               coalesce((SELECT json_agg(json_build_object('playerId', p.id, 'name', p.first_name || ' ' || p.last_name,
-                         'category', p.category, 'intramuralName', i.name, 'verified', pc.verified_at IS NOT NULL) ORDER BY p.first_name)
+                         'category', p.category, 'intramuralId', i.id, 'intramuralName', i.name, 'verified', pc.verified_at IS NOT NULL) ORDER BY p.first_name)
                 FROM parent_children pc JOIN players p ON p.id = pc.player_id JOIN intramurals i ON i.id = p.intramural_id
                WHERE pc.parent_id = u.id), '[]') AS children
          FROM users u WHERE u.role = 'parent' ORDER BY u.status = 'pending' DESC, u.name`
@@ -52996,7 +53190,7 @@ creatorRoutes.get("/creator/players", async (req, res) => {
   res.json(
     await query(
       `SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.category, p.guardian_name AS "guardianName",
-              p.guardian_phone AS "guardianPhone", i.name AS "intramuralName"
+              p.guardian_phone AS "guardianPhone", i.id AS "intramuralId", i.name AS "intramuralName"
          FROM players p JOIN intramurals i ON i.id = p.intramural_id
         WHERE p.active AND ($1 = '' OR lower(p.first_name || ' ' || p.last_name || ' ' || p.guardian_name) LIKE '%' || $1 || '%')
         ORDER BY i.position, p.first_name LIMIT 100`,
@@ -53010,6 +53204,7 @@ var parentInput = external_exports.object({
   phone: external_exports.string().trim().min(6, "Enter the parent's phone").max(30),
   countryId: external_exports.number().int().optional(),
   password: external_exports.string().min(8, "Temporary passwords need at least 8 characters").max(100).optional(),
+  intramuralIds: external_exports.array(external_exports.number().int()).max(50).default([]),
   playerIds: external_exports.array(external_exports.number().int()).max(20).default([])
 });
 creatorRoutes.post("/creator/parents", async (req, res) => {
@@ -53029,6 +53224,9 @@ creatorRoutes.post("/creator/parents", async (req, res) => {
       if (err.code === "23505") throw new HttpError(409, err.constraint === "users_phone_uq" ? "An account with this phone number already exists" : "An account with this email already exists");
       throw err;
     })).rows[0];
+    for (const iid of input2.intramuralIds) {
+      await c.query(`INSERT INTO user_intramurals (user_id, intramural_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [row.id, iid]);
+    }
     for (const pid of input2.playerIds) {
       await c.query(
         `INSERT INTO parent_children (parent_id, player_id, verified_by, verified_at) VALUES ($1,$2,$3,now()) ON CONFLICT DO NOTHING`,
@@ -53037,23 +53235,37 @@ creatorRoutes.post("/creator/parents", async (req, res) => {
     }
     return row;
   });
-  await audit(actor.id, "parent_created", { parentId: parent.id, playerIds: input2.playerIds });
+  await audit(actor.id, "parent_created", { parentId: parent.id, intramuralIds: input2.intramuralIds, playerIds: input2.playerIds });
   res.status(201).json({ id: parent.id, temporaryPassword: temporary });
 });
 creatorRoutes.patch("/creator/parents/:id", async (req, res) => {
   const actor = me(req);
   const id = Number(req.params.id);
-  const input2 = external_exports.object({ name: external_exports.string().trim().min(2).max(100), email: external_exports.email(), phone: external_exports.string().trim().min(6).max(30), status: external_exports.enum(["pending", "active", "suspended"]) }).partial().parse(req.body);
+  const input2 = external_exports.object({
+    name: external_exports.string().trim().min(2).max(100),
+    email: external_exports.email(),
+    phone: external_exports.string().trim().min(6).max(30),
+    status: external_exports.enum(["pending", "active", "suspended"]),
+    intramuralIds: external_exports.array(external_exports.number().int()).max(50)
+  }).partial().parse(req.body);
   const parent = await one(`SELECT u.id, c.phone_prefix AS prefix FROM users u LEFT JOIN countries c ON c.id = u.country_id WHERE u.id = $1 AND u.role = 'parent'`, [id]);
   if (!parent) throw new HttpError(404, "That parent account does not exist");
   const phone = input2.phone ? normalizePhone(input2.phone, parent.prefix ?? "+254") : null;
   if (input2.phone && !phone) throw new HttpError(400, "That phone number does not look right");
-  await query(
-    `UPDATE users SET name = coalesce($2, name), email = coalesce($3, email), phone = coalesce($4, phone), status = coalesce($5, status) WHERE id = $1`,
-    [id, input2.name ? titleCaseName(input2.name) : null, input2.email ? normalizeEmail(input2.email) : null, phone, input2.status ?? null]
-  ).catch((err) => {
-    if (err.code === "23505") throw new HttpError(409, "Another account already uses that email or phone");
-    throw err;
+  await transaction(async (c) => {
+    await c.query(
+      `UPDATE users SET name = coalesce($2, name), email = coalesce($3, email), phone = coalesce($4, phone), status = coalesce($5, status) WHERE id = $1`,
+      [id, input2.name ? titleCaseName(input2.name) : null, input2.email ? normalizeEmail(input2.email) : null, phone, input2.status ?? null]
+    ).catch((err) => {
+      if (err.code === "23505") throw new HttpError(409, "Another account already uses that email or phone");
+      throw err;
+    });
+    if (input2.intramuralIds !== void 0) {
+      await c.query(`DELETE FROM user_intramurals WHERE user_id = $1`, [id]);
+      for (const iid of input2.intramuralIds) {
+        await c.query(`INSERT INTO user_intramurals (user_id, intramural_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [id, iid]);
+      }
+    }
   });
   await audit(actor.id, "parent_updated", { parentId: id, ...input2 });
   res.json({ ok: true });
@@ -53108,13 +53320,14 @@ peopleRoutes.get("/intramurals/:id/people", async (req, res) => {
   const id = Number(req.params.id);
   await requireSee(user, id);
   const staff = await query(
-    `SELECT u.id, u.name, u.email, u.phone, u.role, ui.age_groups AS "ageGroups",
+    `SELECT u.id, u.name, u.position_title AS "positionTitle", u.email, u.phone, u.role,
+            ui.intramural_role AS "intramuralRole", ui.age_groups AS "ageGroups",
             coalesce((SELECT json_agg(json_build_object('permission', permission, 'intramuralId', intramural_id, 'expiresAt', expires_at))
                         FROM user_permissions up WHERE up.user_id = u.id AND (up.intramural_id IS NULL OR up.intramural_id = $1)
                          AND (up.expires_at IS NULL OR up.expires_at > now())), '[]') AS grants
        FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
-      WHERE ui.intramural_id = $1 AND u.status = 'active'
-      ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.name`,
+      WHERE ui.intramural_id = $1 AND u.status = 'active' AND u.role <> 'parent'
+      ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, ui.intramural_role = 'coordinator' DESC, u.name`,
     [id]
   );
   const ref = await intramuralRef(id);
@@ -53170,13 +53383,14 @@ peopleRoutes.delete("/intramurals/:id/coaches/:userId", async (req, res) => {
   await audit(user.id, "coach_removed", { userId: targetId, intramuralId: id });
   res.json({ ok: true });
 });
+var ALL_COACH_GRANTABLE = [...COACH_GRANTABLE, ...INTRAMURAL_PRIVILEGES];
 var privilegesInput = external_exports.object({
   privileges: external_exports.array(
     external_exports.object({
-      permission: external_exports.enum(COACH_GRANTABLE),
+      permission: external_exports.enum(ALL_COACH_GRANTABLE),
       expiresAt: external_exports.string().datetime({ offset: true }).nullable().optional()
     })
-  ).max(COACH_GRANTABLE.length)
+  ).max(ALL_COACH_GRANTABLE.length)
 });
 peopleRoutes.put("/intramurals/:id/coaches/:userId/privileges", async (req, res) => {
   const user = me(req);
@@ -53197,7 +53411,7 @@ peopleRoutes.put("/intramurals/:id/coaches/:userId/privileges", async (req, res)
     await c.query(`DELETE FROM user_permissions WHERE user_id = $1 AND intramural_id = $2 AND permission = ANY($3)`, [
       targetId,
       id,
-      [...COACH_GRANTABLE]
+      [...ALL_COACH_GRANTABLE]
     ]);
     for (const p of privileges) {
       await c.query(
@@ -53209,7 +53423,8 @@ peopleRoutes.put("/intramurals/:id/coaches/:userId/privileges", async (req, res)
   await notify([targetId], {
     kind: "privileges",
     title: privileges.length ? "Your field privileges changed" : "Your field privileges were removed",
-    body: privileges.map((p) => p.permission.replace(".", " ")).join(", ")
+    body: privileges.map((p) => p.permission.replace(/[._]/g, " ")).join(", "),
+    ...authorOf(user, id)
   });
   await audit(user.id, "privileges_set", { userId: targetId, intramuralId: id, privileges });
   res.json({ ok: true });
@@ -53368,6 +53583,7 @@ var playerInput = external_exports.object({
   guardianEmail: external_exports.string().max(200).default(""),
   guardianPhone: external_exports.string().max(30).default(""),
   medicalNotes: external_exports.string().max(1e3).default(""),
+  parentId: external_exports.number().int().nullable().optional(),
   walkIn: external_exports.boolean().default(false),
   /** Walk-ins registered on the pitch are usually checked in at the same time (even offline). */
   checkIn: external_exports.object({ sessionId: external_exports.number().int(), status: external_exports.enum(["present", "late"]), recordedAt: isoTime }).optional()
@@ -53421,6 +53637,14 @@ async function registerPlayer(me2, input2) {
         birthYear
       ]
     )).rows[0];
+    if (input2.parentId && me2.isSuperAdmin) {
+      await c.query(
+        `INSERT INTO parent_children (parent_id, player_id, verified_by, verified_at)
+         SELECT id, $1, $3, now() FROM users WHERE id = $2 AND role = 'parent'
+         ON CONFLICT (parent_id, player_id) DO UPDATE SET verified_by = $3, verified_at = coalesce(parent_children.verified_at, now())`,
+        [created.id, input2.parentId, me2.id]
+      );
+    }
     if (email3 || phone) {
       await c.query(
         `INSERT INTO parent_children (parent_id, player_id)
@@ -53577,7 +53801,8 @@ async function reportInjury(me2, input2) {
       urgent: input2.severity === "moderate" || input2.severity === "serious",
       title: `${player.firstName} picked up ${what}${input2.bodyPart ? ` (${input2.bodyPart})` : ""}`,
       body: [input2.description, input2.actionTaken && `Action taken: ${input2.actionTaken}`].filter(Boolean).join("\n"),
-      link: `/child/${input2.playerId}`
+      link: `/child/${input2.playerId}`,
+      ...authorOf(me2, player.intramuralId)
     });
   }
   return { id: row?.id ?? null, duplicate: !row };
@@ -53629,7 +53854,8 @@ async function submitSessionReport(me2, input2) {
       kind: "general",
       title: `Session report: ${s.name}${input2.ageGroup ? ` ${input2.ageGroup}` : ""}, ${s.date}`,
       body: `${me2.name}: ${input2.presentCount}/${input2.rosterCount} present. ${input2.attendanceSummary}`.trim(),
-      link: `/i/${s.intramuralId}/reports`
+      link: `/i/${s.intramuralId}/reports`,
+      ...authorOf(me2, s.intramuralId)
     });
   }
   return { id: row?.id ?? null, duplicate: !row };
@@ -53730,8 +53956,12 @@ var sessionInput = external_exports.object({
 sessionRoutes.post("/intramurals/:id/sessions", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  await requirePermission(user, "schedules.edit", id);
   const s = sessionInput.parse(req.body);
+  const ref = await requireSee(user, id);
+  const isEvent = s.kind === "camp" || s.kind === "clinic" || s.kind === "tournament";
+  if (!can(user, "schedules.edit", ref) && !(isEvent && can(user, "can_manage_virtues_or_events", ref))) {
+    throw new HttpError(403, 'You need the "can_edit_schedule" permission for this');
+  }
   if (s.endTime <= s.startTime) throw new HttpError(400, "The session must end after it starts");
   const defaults2 = await one(`SELECT default_roles AS roles FROM intramurals WHERE id = $1`, [id]);
   const row = await one(
@@ -53763,7 +53993,8 @@ sessionRoutes.post("/intramurals/:id/sessions", async (req, res) => {
       kind: "schedule",
       title: `${label} on ${WEEKDAYS[weekdayOf(s.date)]} ${s.date}${s.endDate && s.endDate > s.date ? ` to ${s.endDate}` : ""}`,
       body: [`${formatTime12(s.startTime)} \u2013 ${formatTime12(s.endTime)}`, s.location, s.dressCode && `Kit: ${s.dressCode}`, s.travelNotes].filter(Boolean).join("\n"),
-      link: "/schedule"
+      link: "/schedule",
+      ...authorOf(user, id)
     });
   }
   res.status(201).json(row);
@@ -53827,7 +54058,8 @@ sessionRoutes.patch("/sessions/:id", async (req, res) => {
       urgent: Boolean(rest.cancelled),
       title: rest.cancelled ? `${WEEKDAYS[weekdayOf(s.date)]} session on ${s.date} is cancelled` : `${WEEKDAYS[weekdayOf(s.date)]} session on ${s.date} was updated`,
       body: rest.cancelled ? "" : [`${formatTime12(s.startTime)} \u2013 ${formatTime12(s.endTime)}`, s.location, s.dressCode && `Kit: ${s.dressCode}`].filter(Boolean).join("\n"),
-      link: "/schedule"
+      link: "/schedule",
+      ...authorOf(user, current.intramuralId)
     });
   }
   res.json({ ok: true });
@@ -53855,20 +54087,21 @@ playerRoutes.get("/intramurals/:id/players", async (req, res) => {
   const user = me(req);
   requireStaff(user);
   const id = Number(req.params.id);
-  await requirePermission(user, "roster.view", id);
+  const ref = await requirePermission(user, "roster.view", id);
   const q = String(req.query.q ?? "").trim().toLowerCase();
+  const canViewPayments = can(user, "can_view_payment_status", ref) || can(user, "payments.manage", ref);
   const mine = req.query.mine === "1" ? (await one(`SELECT age_groups AS "ageGroups" FROM user_intramurals WHERE user_id = $1 AND intramural_id = $2`, [user.id, id]))?.ageGroups ?? [] : [];
-  res.json(
-    await query(
-      `SELECT ${PLAYER_FIELDS}, ${GUARDIAN_FIELDS},
-              EXISTS (SELECT 1 FROM parent_children pc WHERE pc.player_id = p.id AND pc.verified_at IS NOT NULL) AS "hasParentAccount"
-         FROM players p WHERE p.intramural_id = $1 AND p.active
-          AND ($2 = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || $2 || '%')
-          AND (cardinality($3::text[]) = 0 OR p.category = ANY($3::text[]))
-        ORDER BY p.category, p.first_name, p.last_name`,
-      [id, q, mine]
-    )
+  const rows = await query(
+    `SELECT ${PLAYER_FIELDS}, ${GUARDIAN_FIELDS},
+            EXISTS (SELECT 1 FROM parent_children pc WHERE pc.player_id = p.id AND pc.verified_at IS NOT NULL) AS "hasParentAccount",
+            (SELECT count(*)::int FROM unpaid_alerts ua WHERE ua.player_id = p.id AND ua.resolved_at IS NULL) AS "unpaidAlerts"
+       FROM players p WHERE p.intramural_id = $1 AND p.active
+        AND ($2 = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || $2 || '%')
+        AND (cardinality($3::text[]) = 0 OR p.category = ANY($3::text[]))
+      ORDER BY p.category, p.first_name, p.last_name`,
+    [id, q, mine]
   );
+  res.json(canViewPayments ? rows : rows.map(({ unpaidAlerts: _u, ...rest }) => rest));
 });
 playerRoutes.post("/intramurals/:id/players", async (req, res) => {
   const result = await registerPlayer(me(req), playerInput.parse({ ...req.body, intramuralId: Number(req.params.id) }));
@@ -53939,7 +54172,7 @@ playerRoutes.get("/players/:id/progress", async (req, res) => {
       [p.id]
     ),
     query(
-      `SELECT f.id, f.category, f.rating, f.note, f.created_at AS "createdAt", u.name AS coach, s.date AS "sessionDate"
+      `SELECT f.id, f.category, f.rating, f.note, f.created_at AS "createdAt", u.name AS coach, u.position_title AS "coachTitle", s.date AS "sessionDate"
          FROM coach_feedback f LEFT JOIN users u ON u.id = f.coach_id LEFT JOIN sessions s ON s.id = f.session_id
         WHERE f.player_id = $1 ${staff ? "" : "AND f.visible_to_parent"} ORDER BY f.created_at DESC LIMIT 50`,
       [p.id]
@@ -53962,7 +54195,7 @@ playerRoutes.get("/players/:id/progress", async (req, res) => {
     ),
     query(
       `SELECT j.id, j.severity, j.body_part AS "bodyPart", j.description, j.action_taken AS "actionTaken",
-              j.created_at AS "createdAt", j.parent_acknowledged_at AS "acknowledgedAt", u.name AS "reportedBy"
+              j.created_at AS "createdAt", j.parent_acknowledged_at AS "acknowledgedAt", u.name AS "reportedBy", u.position_title AS "reportedByTitle"
          FROM injuries j LEFT JOIN users u ON u.id = j.reported_by WHERE j.player_id = $1 ORDER BY j.created_at DESC LIMIT 20`,
       [p.id]
     ),
@@ -54072,7 +54305,7 @@ playerRoutes.get("/players/:id/emergency", async (req, res) => {
   const user = me(req);
   requireStaff(user);
   const p = await requirePlayer(user, Number(req.params.id));
-  await requirePermission(user, "roster.view", p.intramuralId);
+  await requirePermission(user, "can_manage_players_attendance", p.intramuralId);
   const player = await one(
     `SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName", p.category, p.medical_notes AS "medicalNotes",
             p.guardian_name AS "guardianName", p.guardian_phone AS "guardianPhone", p.guardian_email AS "guardianEmail",
@@ -54184,7 +54417,13 @@ coachingRoutes.post("/intramurals/:id/awards", async (req, res) => {
     [id, a.playerId, a.sessionId ?? null, weekOf, a.award, a.virtue, a.reason, user.id]
   );
   const first2 = (await one(`SELECT first_name FROM players WHERE id = $1`, [a.playerId])).first_name;
-  await notify(await parentsOf(a.playerId), { kind: "award", title: `${first2} received the ${a.award}! \u{1F3C5}`, body: a.reason, link: `/child/${a.playerId}` });
+  await notify(await parentsOf(a.playerId), {
+    kind: "award",
+    title: `${first2} received the ${a.award}! \u{1F3C5}`,
+    body: a.reason,
+    link: `/child/${a.playerId}`,
+    ...authorOf(user, id)
+  });
   res.status(201).json(row);
 });
 coachingRoutes.get("/sessions/:id/equipment", async (req, res) => {
@@ -54210,11 +54449,103 @@ coachingRoutes.get("/notifications", async (req, res) => {
   const user = me(req);
   res.json(
     await query(
-      `SELECT id, kind, title, body, link, urgent, read_at AS "readAt", created_at AS "createdAt"
+      `SELECT id, kind, title, body, link, urgent, author_name AS "authorName", author_title AS "authorTitle",
+              read_at AS "readAt", created_at AS "createdAt"
          FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 60`,
       [user.id]
     )
   );
+});
+coachingRoutes.get("/updates", async (req, res) => {
+  const user = me(req);
+  const ids = visibleIntramuralIds(user);
+  const parentOnly = user.role === "parent";
+  res.json(
+    await query(
+      `SELECT u.id, u.intramural_id AS "intramuralId", i.name AS "intramuralName", i.short_code AS "shortCode", i.color,
+              u.author_id AS "authorId", u.author_name AS "authorName", u.author_title AS "authorTitle",
+              u.audience, u.title, u.body, u.urgent, u.created_at AS "createdAt"
+         FROM team_updates u JOIN intramurals i ON i.id = u.intramural_id
+        WHERE NOT i.archived
+          AND ($1::int[] IS NULL OR u.intramural_id = ANY($1::int[]))
+          AND (NOT $2 OR u.audience IN ('all', 'parents'))
+        ORDER BY u.created_at DESC LIMIT 60`,
+      [ids, parentOnly]
+    )
+  );
+});
+coachingRoutes.get("/intramurals/:id/updates", async (req, res) => {
+  const user = me(req);
+  const id = Number(req.params.id);
+  await requireSee(user, id);
+  const parentOnly = user.role === "parent";
+  res.json(
+    await query(
+      `SELECT id, intramural_id AS "intramuralId", author_id AS "authorId",
+              author_name AS "authorName", author_title AS "authorTitle",
+              audience, title, body, urgent, created_at AS "createdAt"
+         FROM team_updates
+        WHERE intramural_id = $1 AND (NOT $2 OR audience IN ('all', 'parents'))
+        ORDER BY created_at DESC LIMIT 60`,
+      [id, parentOnly]
+    )
+  );
+});
+var updatePostInput = external_exports.object({
+  title: external_exports.string().trim().min(2, "Enter a headline for the update").max(160),
+  body: external_exports.string().trim().min(2, "Write your message").max(4e3),
+  audience: external_exports.enum(["all", "staff", "parents"]).default("all"),
+  urgent: external_exports.boolean().default(false)
+});
+coachingRoutes.post("/intramurals/:id/updates", async (req, res) => {
+  const user = me(req);
+  requireStaff(user);
+  const id = Number(req.params.id);
+  await requirePermission(user, "can_post_updates", id);
+  const input2 = updatePostInput.parse(req.body);
+  const author = authorOf(user, id);
+  const intramural = await one(`SELECT name FROM intramurals WHERE id = $1`, [id]);
+  const row = await one(
+    `INSERT INTO team_updates (intramural_id, author_id, author_name, author_title, audience, title, body, urgent)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     RETURNING id, intramural_id AS "intramuralId", author_id AS "authorId", author_name AS "authorName",
+               author_title AS "authorTitle", audience, title, body, urgent, created_at AS "createdAt"`,
+    [id, user.id, author.authorName, author.authorTitle, input2.audience, input2.title, input2.body, input2.urgent]
+  );
+  const recipients = [];
+  if (input2.audience === "all" || input2.audience === "staff") {
+    recipients.push(...await staffInIntramural(id));
+  }
+  if (input2.audience === "all" || input2.audience === "parents") {
+    recipients.push(...await parentsInIntramural(id));
+  }
+  const targets = recipients.filter((uid) => uid !== user.id);
+  if (targets.length) {
+    await notify(targets, {
+      kind: "update",
+      urgent: input2.urgent,
+      title: `${intramural?.name ? `${intramural.name}: ` : ""}${input2.title}`,
+      body: input2.body,
+      link: input2.audience === "parents" ? "/" : `/i/${id}/updates`,
+      ...author
+    });
+  }
+  res.status(201).json(row);
+});
+coachingRoutes.delete("/updates/:id", async (req, res) => {
+  const user = me(req);
+  requireStaff(user);
+  const row = await one(
+    `SELECT id, intramural_id AS "intramuralId", author_id AS "authorId" FROM team_updates WHERE id = $1`,
+    [Number(req.params.id)]
+  );
+  if (!row) throw new HttpError(404, "Update not found");
+  const ref = await requireSee(user, row.intramuralId);
+  if (!user.isSuperAdmin && row.authorId !== user.id && !can(user, "can_post_updates", ref)) {
+    throw new HttpError(403, "You cannot delete this update");
+  }
+  await query(`DELETE FROM team_updates WHERE id = $1`, [row.id]);
+  res.json({ ok: true });
 });
 coachingRoutes.post("/notifications/read", async (req, res) => {
   const user = me(req);
@@ -54262,7 +54593,8 @@ coachingRoutes.get("/intramurals/:id/reports", async (req, res) => {
     await query(
       `SELECT r.id, r.session_id AS "sessionId", s.date AS "sessionDate", s.kind, r.age_group AS "ageGroup",
               r.present_count AS "presentCount", r.roster_count AS "rosterCount", r.attendance_summary AS "attendanceSummary",
-              r.player_progress AS "playerProgress", r.pitch_notes AS "pitchNotes", r.created_at AS "createdAt", u.name AS coach
+              r.player_progress AS "playerProgress", r.pitch_notes AS "pitchNotes", r.created_at AS "createdAt",
+              u.name AS coach, u.position_title AS "coachTitle"
          FROM session_reports r JOIN sessions s ON s.id = r.session_id LEFT JOIN users u ON u.id = r.coach_id
         WHERE s.intramural_id = $1 AND ($2 OR r.coach_id = $3)
         ORDER BY r.created_at DESC LIMIT 100`,
@@ -54276,9 +54608,16 @@ coachingRoutes.get("/parent/programs", async (req, res) => {
     await query(
       `SELECT i.id, i.name, i.short_code AS "shortCode", i.color, i.logo, i.kind, i.program_mode AS "programMode",
               i.session_weekday AS "sessionWeekday", to_char(i.session_start,'HH24:MI') AS "sessionStart",
-              to_char(i.session_end,'HH24:MI') AS "sessionEnd", i.location,
+              to_char(i.session_end,'HH24:MI') AS "sessionEnd", i.location, i.dress_code AS "dressCode",
+              i.requirements, i.categories, c.currency,
+              pc.term_label AS "termLabel", pc.fee_amount AS "feeAmount", coalesce(pc.method, 'paybill') AS "paymentMethod",
+              coalesce(pc.paybill, '') AS paybill, coalesce(pc.till, '') AS till,
+              coalesce(pc.account_ref_format, '{CODE}-{CHILD}') AS "accountRefFormat",
+              to_char(pc.deadline, 'YYYY-MM-DD') AS "paymentDeadline", coalesce(pc.instructions, '') AS "paymentInstructions",
               a.form_url AS "formUrl", (i.id = ANY($2::int[])) AS "mine"
-         FROM intramurals i LEFT JOIN airtable_configs a ON a.intramural_id = i.id
+         FROM intramurals i JOIN countries c ON c.id = i.country_id
+         LEFT JOIN airtable_configs a ON a.intramural_id = i.id
+         LEFT JOIN payment_configs pc ON pc.intramural_id = i.id
         WHERE NOT i.archived AND ($1::int IS NULL OR i.country_id = $1)
         ORDER BY (i.id = ANY($2::int[])) DESC, i.position, i.name`,
       [user.isSuperAdmin ? null : user.countryId, user.childIntramurals]
@@ -54754,7 +55093,8 @@ paymentRoutes.post("/unpaid-alerts", async (req, res) => {
       urgent: true,
       title: `Unpaid: ${input2.title} for ${p.firstName}${input2.amount ? ` (${p.currency} ${input2.amount.toLocaleString()})` : ""}`,
       body: [input2.note, p.formUrl ? "Pay through the registration form in the app." : ""].filter(Boolean).join("\n"),
-      link: `/child/${p.id}`
+      link: `/child/${p.id}`,
+      ...authorOf(user, p.intramuralId)
     });
   }
   await audit(user.id, "unpaid_alerts", { playerIds: input2.playerIds, title: input2.title, amount: input2.amount });
@@ -54777,7 +55117,7 @@ paymentRoutes.get("/players/:id/unpaid-alerts", async (req, res) => {
 paymentRoutes.get("/intramurals/:id/unpaid-alerts", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  await requirePermission(user, "payments.manage", id);
+  await requirePermission(user, "can_view_payment_status", id);
   res.json(
     await query(
       `SELECT a.id, a.player_id AS "playerId", p.first_name || ' ' || p.last_name AS "playerName", p.category,
@@ -97773,7 +98113,7 @@ publicControlRoutes.get("/registration", async (_req, res) => {
 var httpsUrl = external_exports.union([external_exports.literal(""), external_exports.url().refine((u) => u.startsWith("https://"), "Use an https:// link")]);
 controlRoutes.put("/control/registration", async (req, res) => {
   const user = me(req);
-  requireRealSuperAdmin(user);
+  requireSuperAdmin(user);
   const { url: url2 } = external_exports.object({ url: httpsUrl }).parse(req.body);
   await query(
     `INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES ('registration_url', $1, $2, now())
@@ -97784,9 +98124,9 @@ controlRoutes.put("/control/registration", async (req, res) => {
   res.json(await registrationInfo());
 });
 controlRoutes.get("/control/privileges", async (req, res) => {
-  requireRealSuperAdmin(me(req));
+  requireSuperAdmin(me(req));
   const admins = await query(
-    `SELECT u.id, u.name, u.email, u.status,
+    `SELECT u.id, u.name, u.position_title AS "positionTitle", u.email, u.status,
             coalesce((SELECT array_agg(restriction ORDER BY restriction) FROM admin_restrictions r WHERE r.user_id = u.id), '{}') AS restrictions
        FROM users u WHERE u.role = 'admin' ORDER BY u.name`
   );
@@ -97797,7 +98137,7 @@ controlRoutes.get("/control/privileges", async (req, res) => {
 });
 controlRoutes.put("/control/privileges/:userId", async (req, res) => {
   const actor = me(req);
-  requireRealSuperAdmin(actor);
+  requireSuperAdmin(actor);
   const id = Number(req.params.userId);
   const keys = Object.keys(RESTRICTIONS);
   const { restrictions } = external_exports.object({ restrictions: external_exports.array(external_exports.enum(keys)).max(keys.length) }).parse(req.body);
@@ -97831,7 +98171,7 @@ controlRoutes.get("/control/payment-config", async (req, res) => {
        LEFT JOIN airtable_configs a ON a.intramural_id = i.id
       WHERE NOT i.archived ORDER BY i.position, i.name`
   );
-  res.json({ canEdit: user.isRealSuperAdmin, configs: rows, registration: await registrationInfo() });
+  res.json({ canEdit: user.isSuperAdmin, configs: rows, registration: await registrationInfo() });
 });
 var configInput = external_exports.object({
   termLabel: external_exports.string().trim().max(60),
@@ -97846,7 +98186,7 @@ var configInput = external_exports.object({
 });
 controlRoutes.put("/control/payment-config/:intramuralId", async (req, res) => {
   const user = me(req);
-  requireRealSuperAdmin(user);
+  requireSuperAdmin(user);
   const id = Number(req.params.intramuralId);
   const c = configInput.parse(req.body);
   if (c.feeAmount && !c.termLabel) throw new HttpError(400, "Name the term (for example Term 1 2027) so parents know what the fee is for");
@@ -97889,17 +98229,24 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
   const player = await one(
     `SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName", p.category AS "ageGroup", p.team,
             i.id AS "intramuralId", i.name AS "intramuralName", i.program_mode AS "programMode", i.teams,
-            to_char(i.term_start, 'YYYY-MM-DD') AS "termStart", to_char(i.term_end, 'YYYY-MM-DD') AS "termEnd"
-       FROM players p JOIN intramurals i ON i.id = p.intramural_id WHERE p.id = $1`,
+            i.location, i.dress_code AS "dressCode", i.categories, i.requirements,
+            i.session_weekday AS "sessionWeekday", to_char(i.session_start, 'HH24:MI') AS "sessionStart",
+            to_char(i.session_end, 'HH24:MI') AS "sessionEnd",
+            to_char(i.term_start, 'YYYY-MM-DD') AS "termStart", to_char(i.term_end, 'YYYY-MM-DD') AS "termEnd",
+            coalesce(a.form_url, '') AS "airtableFormUrl"
+       FROM players p JOIN intramurals i ON i.id = p.intramural_id
+       LEFT JOIN airtable_configs a ON a.intramural_id = i.id
+      WHERE p.id = $1`,
     [p.id]
   );
-  const [coaches, attendance, timeline, camps, payment] = await Promise.all([
+  const [coaches, attendance, timeline, camps, payment, updates] = await Promise.all([
     // Coaches assigned to this school who cover this child's age group (no age groups = all).
     query(
-      `SELECT u.name FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+      `SELECT u.name, u.position_title AS "positionTitle", ui.intramural_role AS "intramuralRole"
+         FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
         WHERE ui.intramural_id = $1 AND u.status = 'active' AND u.role IN ('coach', 'admin')
           AND (cardinality(ui.age_groups) = 0 OR $2 = ANY(ui.age_groups))
-        ORDER BY cardinality(ui.age_groups) = 0, u.name`,
+        ORDER BY ui.intramural_role = 'coordinator' DESC, cardinality(ui.age_groups) = 0, u.name`,
       [p.intramuralId, player.ageGroup]
     ),
     query(
@@ -97909,18 +98256,18 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
         WHERE a.player_id = $1 AND NOT s.cancelled ORDER BY s.date DESC LIMIT 60`,
       [p.id]
     ),
-    // Coach notes and virtue milestones, newest first.
+    // Coach notes and virtue milestones, newest first, with Full Name · Position Title.
     query(
       `SELECT * FROM (
          SELECT 'feedback' AS type, f.created_at AS at, to_char(s.date, 'YYYY-MM-DD') AS "sessionDate", f.category AS title,
-                f.note AS body, f.rating, u.name AS coach
+                f.note AS body, f.rating, u.name AS coach, u.position_title AS "coachTitle"
            FROM coach_feedback f LEFT JOIN users u ON u.id = f.coach_id LEFT JOIN sessions s ON s.id = f.session_id
           WHERE f.player_id = $1 AND (f.visible_to_parent OR $2)
          UNION ALL
-         SELECT 'award', a.created_at, to_char(a.week_of, 'YYYY-MM-DD'), a.award, a.reason, NULL, u.name
+         SELECT 'award', a.created_at, to_char(a.week_of, 'YYYY-MM-DD'), a.award, a.reason, NULL, u.name, u.position_title
            FROM character_awards a LEFT JOIN users u ON u.id = a.awarded_by WHERE a.player_id = $1
          UNION ALL
-         SELECT 'virtue', v.created_at, to_char(s.date, 'YYYY-MM-DD'), v.virtue, '', v.score, u.name
+         SELECT 'virtue', v.created_at, to_char(s.date, 'YYYY-MM-DD'), v.virtue, '', v.score, u.name, u.position_title
            FROM virtue_scores v LEFT JOIN users u ON u.id = v.recorded_by LEFT JOIN sessions s ON s.id = v.session_id
           WHERE v.player_id = $1 AND v.score >= 8
        ) t ORDER BY at DESC LIMIT 60`,
@@ -97933,7 +98280,14 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
           AND coalesce(s.end_date, s.date) >= $2::date ORDER BY s.date LIMIT 5`,
       [p.intramuralId, today()]
     ),
-    paymentCard(p.id)
+    paymentCard(p.id),
+    query(
+      `SELECT id, author_name AS "authorName", author_title AS "authorTitle", audience, title, body, urgent, created_at AS "createdAt"
+         FROM team_updates
+        WHERE intramural_id = $1 AND audience IN ('all', 'parents')
+        ORDER BY created_at DESC LIMIT 15`,
+      [p.intramuralId]
+    )
   ]);
   const teams = player.teams ?? [];
   const team = player.programMode === "school" ? teams.find((t) => t.id === player.team || t.name === player.team) ?? null : null;
@@ -97946,14 +98300,29 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
     },
     { attended: 0, missed: 0, excused: 0 }
   );
-  const { teams: _t, ...rest } = player;
+  const { teams: _t, requirements, airtableFormUrl, location, dressCode, categories: categories2, sessionWeekday, sessionStart, sessionEnd, ...rest } = player;
   res.json({
     player: { ...rest, team: team ?? (player.team ? { id: player.team, name: player.team, color: "#0f2147" } : null) },
     coaches: coaches.map((c) => c.name),
+    coachDetails: coaches.map((c) => ({
+      name: c.name,
+      positionTitle: c.positionTitle || (c.intramuralRole === "coordinator" ? "Intramural Coordinator" : "Coach")
+    })),
     attendance: { ...counts, total: attendance.length, sessions: attendance },
     timeline,
     camps,
-    payment
+    payment,
+    airtableFormUrl: airtableFormUrl || "",
+    requirements: {
+      ...requirements ?? {},
+      location,
+      dressCode,
+      categories: categories2,
+      sessionWeekday,
+      sessionStart,
+      sessionEnd
+    },
+    updates
   });
 });
 var analyticsInput = external_exports.object({
@@ -98677,6 +99046,48 @@ var migrations = [
       CREATE INDEX attendance_player_idx ON attendance (player_id);
       CREATE INDEX sessions_date_only_idx ON sessions (date);
     `
+  },
+  {
+    id: "005_titles_roles_updates_requirements",
+    sql: `
+      -- Organisational position / title on staff & admin accounts (e.g. "Human Resource", "Intramural Coordinator").
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS position_title text NOT NULL DEFAULT '';
+
+      -- Per-intramural role for coaches and coordinators.
+      ALTER TABLE user_intramurals ADD COLUMN IF NOT EXISTS intramural_role text NOT NULL DEFAULT 'coach'
+        CHECK (intramural_role IN ('coach', 'coordinator'));
+
+      -- School / club-specific requirements edited by Admins and shown to coaches and parents.
+      ALTER TABLE intramurals ADD COLUMN IF NOT EXISTS requirements jsonb NOT NULL DEFAULT '{}';
+
+      UPDATE intramurals SET requirements = CASE slug
+        WHEN 'rafiki' THEN '{"kit":"Navy training jersey, navy shorts, long socks, football boots or turf trainers","gearRules":"Shin guards and a labelled water bottle are mandatory for every session.","arrivalTime":"Arrive by 3:05 PM; warm-up starts promptly at 3:15 PM.","fieldRules":"Check in with your age-group coach at the pitch entrance; release at front security gate at 4:40 PM.","notes":"Rafiki Classical runs the 4 Virtue Teams system (Wisdom, Justice, Fortitude, Temperance)."}'::jsonb
+        WHEN 'daniels' THEN '{"kit":"Ambassadors training kit, shorts, football boots or trainers","gearRules":"Shin guards and a labelled water bottle are required.","arrivalTime":"Arrive 10 minutes before session start.","fieldRules":"Wait at the main pitch sideline until your coach calls your age group.","notes":""}'::jsonb
+        WHEN 'icc-imara' THEN '{"kit":"Club jersey, shorts, turf boots / astro trainers (no metal studs)","gearRules":"Shin guards and water bottle required at every session.","arrivalTime":"Arrive 10 minutes early for check-in.","fieldRules":"Roof pitch rules: turf trainers only; no food on the playing surface.","notes":"Club mode: weekly training plus special clinics and camps."}'::jsonb
+        WHEN 'rosslyn' THEN '{"kit":"Club kit, shorts, football boots, sun hat for camp days","gearRules":"Shin guards, water bottle, and packed lunch on full-day camps.","arrivalTime":"Arrive 10\u201315 minutes before start time at the Rosslyn main gate.","fieldRules":"Parents sign out players at the gate after dismissal.","notes":"Club mode: manages special events, clinics, tournaments, and Summer Camp."}'::jsonb
+        ELSE '{"kit":"Training top, shorts, football boots or turf trainers","gearRules":"Shin guards and a water bottle are required.","arrivalTime":"Arrive 10 minutes before session start.","fieldRules":"Check in with your coach before entering the pitch.","notes":""}'::jsonb
+      END
+      WHERE requirements = '{}'::jsonb;
+
+      -- Author attribution on notifications so alerts always show Full Name \xB7 Position Title.
+      ALTER TABLE notifications ADD COLUMN IF NOT EXISTS author_name text NOT NULL DEFAULT '';
+      ALTER TABLE notifications ADD COLUMN IF NOT EXISTS author_title text NOT NULL DEFAULT '';
+
+      -- Team updates & parent announcements posted per intramural with author attribution.
+      CREATE TABLE IF NOT EXISTS team_updates (
+        id            serial PRIMARY KEY,
+        intramural_id int NOT NULL REFERENCES intramurals(id) ON DELETE CASCADE,
+        author_id     int REFERENCES users(id) ON DELETE SET NULL,
+        author_name   text NOT NULL DEFAULT '',
+        author_title  text NOT NULL DEFAULT '',
+        audience      text NOT NULL DEFAULT 'all' CHECK (audience IN ('all', 'staff', 'parents')),
+        title         text NOT NULL,
+        body          text NOT NULL DEFAULT '',
+        urgent        boolean NOT NULL DEFAULT false,
+        created_at    timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS team_updates_intramural_idx ON team_updates (intramural_id, created_at DESC);
+    `
   }
 ];
 async function migrate() {
@@ -98718,6 +99129,7 @@ async function createAmbassadors(settings) {
     await seedDemo();
     await seedDemoExtras();
     await seedDemoTerm();
+    await seedDemoTitles();
   }
   setInterval(() => {
     getPool().query("SELECT 1").catch(() => {
