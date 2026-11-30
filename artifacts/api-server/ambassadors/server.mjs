@@ -99134,7 +99134,7 @@ async function createAmbassadors(settings) {
   setInterval(() => {
     getPool().query("SELECT 1").catch(() => {
     });
-  }, 10 * 60 * 1e3).unref();
+  }, 4 * 60 * 1e3).unref();
   setInterval(() => {
     processAirtableOutbox().catch((err) => console.error("[ambassadors airtable]", err));
   }, 6e4).unref();

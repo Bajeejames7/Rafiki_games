@@ -41,31 +41,54 @@ export async function mountAmbassadors(app: Express): Promise<void> {
     env["AMBASSADORS_TOKEN_SECRET"] ??
     createHash("sha256").update(`ambassadors:${env["INTERSCHOOL_TOKEN_SECRET"] ?? databaseUrl}`).digest("hex");
   const publicBase = (env["AMBASSADORS_PUBLIC_URL"] ?? env["RENDER_EXTERNAL_URL"] ?? "").replace(/\/$/, "");
-  try {
-    const { createAmbassadors } = await import(pathToFileURL(bundle).href);
-    const ambassadors = await Promise.race([
-      createAmbassadors({
-        databaseUrl,
-        dbSchema: env["AMBASSADORS_DATABASE_URL"] ? "" : "ambassadors_football",
-        creatorEmail: (env["AMBASSADORS_CREATOR_EMAIL"] ?? env["INTERSCHOOL_CREATOR_EMAIL"] ?? "").trim().toLowerCase(),
-        tokenSecret,
-        publicUrl: publicBase ? `${publicBase}/ambassadors` : undefined,
-        demo: env["AMBASSADORS_DEMO"] !== "0",
-        airtableApiKey: env["AMBASSADORS_AIRTABLE_API_KEY"] ?? "",
-        mpesa: {
-          mode: (env["AMBASSADORS_MPESA_MODE"] as "mock" | "sandbox" | "production" | undefined) ?? "mock",
-          consumerKey: env["AMBASSADORS_MPESA_CONSUMER_KEY"] ?? "",
-          consumerSecret: env["AMBASSADORS_MPESA_CONSUMER_SECRET"] ?? "",
-          shortcode: env["AMBASSADORS_MPESA_SHORTCODE"] ?? "174379",
-          passkey: env["AMBASSADORS_MPESA_PASSKEY"] ?? "",
-          callbackSecret: createHash("sha256").update(`mpesa:${tokenSecret}`).digest("hex").slice(0, 32),
-        },
-      }),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timed out after 30s")), 30000).unref()),
-    ]);
-    app.use("/ambassadors", ambassadors);
-    logger.info("Ambassadors Football mounted at /ambassadors");
-  } catch (err) {
-    logger.error({ err }, "Ambassadors Football failed to start; Rafiki Games continues without it");
+  // Mount the route immediately and forward once started. If the database is
+  // waking up or unreachable at boot, answer 503 and retry every 60s instead of
+  // staying unmounted (404) until a manual redeploy.
+  let started: Express | null = null;
+  app.use("/ambassadors", (req, res, next) => {
+    if (started) return started(req, res, next);
+    res.status(503).json({ error: "Ambassadors Football is starting; try again in a minute" });
+  });
+
+  const tryStart = async () => {
+    try {
+      const { createAmbassadors } = await import(pathToFileURL(bundle).href);
+      started = await Promise.race([
+        createAmbassadors({
+          databaseUrl,
+          dbSchema: env["AMBASSADORS_DATABASE_URL"] ? "" : "ambassadors_football",
+          creatorEmail: (env["AMBASSADORS_CREATOR_EMAIL"] ?? env["INTERSCHOOL_CREATOR_EMAIL"] ?? "").trim().toLowerCase(),
+          tokenSecret,
+          publicUrl: publicBase ? `${publicBase}/ambassadors` : undefined,
+          demo: env["AMBASSADORS_DEMO"] !== "0",
+          airtableApiKey: env["AMBASSADORS_AIRTABLE_API_KEY"] ?? "",
+          mpesa: {
+            mode: (env["AMBASSADORS_MPESA_MODE"] as "mock" | "sandbox" | "production" | undefined) ?? "mock",
+            consumerKey: env["AMBASSADORS_MPESA_CONSUMER_KEY"] ?? "",
+            consumerSecret: env["AMBASSADORS_MPESA_CONSUMER_SECRET"] ?? "",
+            shortcode: env["AMBASSADORS_MPESA_SHORTCODE"] ?? "174379",
+            passkey: env["AMBASSADORS_MPESA_PASSKEY"] ?? "",
+            callbackSecret: createHash("sha256").update(`mpesa:${tokenSecret}`).digest("hex").slice(0, 32),
+          },
+        }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timed out after 30s")), 30000).unref()),
+      ]);
+      logger.info("Ambassadors Football mounted at /ambassadors");
+      return true;
+    } catch (err) {
+      logger.error({ err }, "Ambassadors Football failed to start; retrying every 60s");
+      return false;
+    }
+  };
+
+  if (!(await tryStart())) {
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      if (await tryStart()) clearInterval(timer);
+      busy = false;
+    }, 60 * 1000);
+    timer.unref();
   }
 }
