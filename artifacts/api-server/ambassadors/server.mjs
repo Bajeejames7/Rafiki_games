@@ -21612,11 +21612,11 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module.exports = Router13;
+    module.exports = Router14;
     module.exports.Route = Route;
-    function Router13(options) {
-      if (!(this instanceof Router13)) {
-        return new Router13(options);
+    function Router14(options) {
+      if (!(this instanceof Router14)) {
+        return new Router14(options);
       }
       const opts = options || {};
       function router(req, res, next) {
@@ -21630,9 +21630,9 @@ var require_router = __commonJS({
       router.stack = [];
       return router;
     }
-    Router13.prototype = function() {
+    Router14.prototype = function() {
     };
-    Router13.prototype.param = function param(name, fn) {
+    Router14.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -21652,7 +21652,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router13.prototype.handle = function handle(req, res, callback) {
+    Router14.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -21786,7 +21786,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router13.prototype.use = function use(handler) {
+    Router14.prototype.use = function use(handler) {
       let offset = 0;
       let path4 = "/";
       if (typeof handler !== "function") {
@@ -21819,7 +21819,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router13.prototype.route = function route(path4) {
+    Router14.prototype.route = function route(path4) {
       const route2 = new Route(path4);
       const layer = new Layer(path4, {
         sensitive: this.caseSensitive,
@@ -21833,7 +21833,7 @@ var require_router = __commonJS({
       this.stack.push(layer);
       return route2;
     };
-    Router13.prototype.listRoutes = function listRoutes() {
+    Router14.prototype.listRoutes = function listRoutes() {
       const routes = [];
       for (const layer of this.stack) {
         const route = layer.route;
@@ -21853,7 +21853,7 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router13.prototype[method] = function(path4) {
+      Router14.prototype[method] = function(path4) {
         const route = this.route(path4);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -22027,7 +22027,7 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = __require("node:path").resolve;
     var once = require_once();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app = exports = module.exports = {};
@@ -22043,7 +22043,7 @@ var require_application = __commonJS({
         enumerable: true,
         get: function getrouter() {
           if (router === null) {
-            router = new Router13({
+            router = new Router14({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
@@ -24716,7 +24716,7 @@ var require_express = __commonJS({
     var EventEmitter2 = __require("node:events").EventEmitter;
     var mixin2 = require_merge_descriptors();
     var proto = require_application();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -24738,8 +24738,8 @@ var require_express = __commonJS({
     exports.application = proto;
     exports.request = req;
     exports.response = res;
-    exports.Route = Router13.Route;
-    exports.Router = Router13;
+    exports.Route = Router14.Route;
+    exports.Router = Router14;
     exports.json = bodyParser.json;
     exports.raw = bodyParser.raw;
     exports.static = require_serve_static();
@@ -30072,7 +30072,7 @@ import path3 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // server/app.ts
-var import_express13 = __toESM(require_express2(), 1);
+var import_express14 = __toESM(require_express2(), 1);
 import { existsSync as existsSync2 } from "node:fs";
 import path2 from "node:path";
 
@@ -49918,12 +49918,12 @@ var ADMIN_PERMISSIONS = [
   // Can grant field privileges to coaches
 ];
 var RESTRICTIONS = {
-  "intramurals.edit": { label: "Edit intramurals (Setup, schedules, Airtable)", permissions: ["schedules.edit", "airtable.manage"] },
-  "payments.view": { label: "View payments and fees", permissions: ["payments.manage"] },
-  "coaches.manage": { label: "Manage coaches (staff, assignments, privileges)", permissions: ["roles.assign", "privileges.grant"] },
+  "intramurals.edit": { label: "Edit intramurals (Setup, schedules, Airtable)", permissions: ["schedules.edit", "airtable.manage", "can_edit_schedule", "can_manage_virtues_or_events"] },
+  "payments.view": { label: "View payments and fees", permissions: ["payments.manage", "can_view_payment_status"] },
+  "coaches.manage": { label: "Manage coaches (staff, assignments, privileges)", permissions: ["roles.assign", "privileges.grant", "can_assign_coach_roles"] },
   "parents.manage": { label: "Manage parent accounts", permissions: ["parents.approve"] },
-  "players.register": { label: "Register and edit players", permissions: ["players.register"] },
-  "attendance.take": { label: "Take attendance", permissions: ["attendance.take"] },
+  "players.register": { label: "Register and edit players", permissions: ["players.register", "can_manage_players_attendance", "can_manage_attendance"] },
+  "attendance.take": { label: "Take attendance", permissions: ["attendance.take", "can_manage_players_attendance", "can_manage_attendance"] },
   "reports.generate": { label: "Matchday PDF reports", permissions: ["reports.generate"] },
   "equipment.check": { label: "Equipment checklist", permissions: ["equipment.check"] },
   "analytics.view": { label: "Attendance analytics", permissions: [] },
@@ -49957,6 +49957,7 @@ var STAFF_BASE = [
 function defaultPositionTitle(role, intramuralRole) {
   if (role === "super_admin") return "Super Admin";
   if (role === "admin") return "Admin";
+  if (role === "headmaster") return "School Headmaster";
   if (role === "parent") return "Parent";
   return intramuralRole === "coordinator" ? "Intramural Coordinator" : "Coach";
 }
@@ -50003,6 +50004,7 @@ function isCreatorEmail(email3) {
 async function loadMe(userId) {
   const row = await one(
     `SELECT id, email, phone, name, position_title AS "positionTitle", role, status, country_id AS "countryId",
+            headmaster_intramural_id AS "headmasterIntramuralId",
             must_change_password AS "mustChangePassword", token_version AS "tokenVersion"
        FROM users WHERE id = $1`,
     [userId]
@@ -50010,9 +50012,13 @@ async function loadMe(userId) {
   if (!row) return null;
   const isRealSuperAdmin = row.role === "super_admin" || isCreatorEmail(row.email);
   const isSuperAdmin = isRealSuperAdmin || row.role === "admin" && row.status === "active";
+  const effectiveRole = isRealSuperAdmin ? "super_admin" : row.role;
+  const isHeadmaster = effectiveRole === "headmaster";
   const [assigned, grants, kids, restricted] = await Promise.all([
     query(
-      `SELECT intramural_id AS id, intramural_role AS "intramuralRole" FROM user_intramurals WHERE user_id = $1`,
+      `SELECT ui.intramural_id AS id, ui.intramural_role AS "intramuralRole", ui.age_groups AS "ageGroups", i.country_id AS "countryId"
+         FROM user_intramurals ui JOIN intramurals i ON i.id = ui.intramural_id
+        WHERE ui.user_id = $1`,
       [userId]
     ),
     query(
@@ -50020,7 +50026,7 @@ async function loadMe(userId) {
          FROM user_permissions WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now())`,
       [userId]
     ),
-    row.role === "parent" ? query(
+    effectiveRole === "parent" ? query(
       `SELECT p.id, p.intramural_id AS "intramuralId" FROM parent_children pc
              JOIN players p ON p.id = pc.player_id
             WHERE pc.parent_id = $1 AND pc.verified_at IS NOT NULL`,
@@ -50028,22 +50034,32 @@ async function loadMe(userId) {
     ) : Promise.resolve([]),
     row.role === "admin" && !isRealSuperAdmin ? query(`SELECT restriction FROM admin_restrictions WHERE user_id = $1`, [userId]) : Promise.resolve([])
   ]);
+  const hasCountryOverride = grants.some((g) => g.permission === COUNTRY_OVERRIDE);
+  const visibleAssigned = effectiveRole === "coach" && !hasCountryOverride ? assigned.filter((a) => a.countryId === row.countryId) : isHeadmaster ? [] : assigned;
   const intramuralRoles = {};
-  for (const a of assigned) intramuralRoles[a.id] = a.intramuralRole;
-  const assignedIds = assigned.map((a) => a.id);
+  const ageGroupsByIntramural = {};
+  for (const a of visibleAssigned) {
+    intramuralRoles[a.id] = a.intramuralRole;
+    ageGroupsByIntramural[a.id] = Array.isArray(a.ageGroups) ? a.ageGroups : [];
+  }
+  const assignedIds = visibleAssigned.map((a) => a.id);
+  const headmasterIntramuralId = isHeadmaster ? row.headmasterIntramuralId ?? null : null;
   return {
     ...row,
     positionTitle: row.positionTitle ?? "",
-    role: isRealSuperAdmin ? "super_admin" : row.role,
+    role: effectiveRole,
     isSuperAdmin,
     isRealSuperAdmin,
+    isHeadmaster,
+    headmasterIntramuralId,
     restrictions: restricted.map((r) => r.restriction).filter((r) => r in RESTRICTIONS),
     status: isRealSuperAdmin ? "active" : row.status,
     intramurals: assignedIds,
     intramuralRoles,
+    ageGroupsByIntramural,
     grants,
     children: kids.map((k) => k.id),
-    childIntramurals: [.../* @__PURE__ */ new Set([...kids.map((k) => k.intramuralId), ...row.role === "parent" ? assignedIds : []])]
+    childIntramurals: [.../* @__PURE__ */ new Set([...kids.map((k) => k.intramuralId), ...effectiveRole === "parent" ? assignedIds : []])]
   };
 }
 function me(req) {
@@ -50074,8 +50090,14 @@ function requireAllowed(user, restriction) {
   if (!user.isSuperAdmin) throw new HttpError(403, "Only an Admin or Super Admin can do this");
   if (user.restrictions.includes(restriction)) throw new HttpError(403, `A Super Admin has switched off "${RESTRICTIONS[restriction].label}" for your account`);
 }
+function requireRealSuperAdmin(user) {
+  if (!user.isRealSuperAdmin) throw new HttpError(403, "Only the Super Admin can do this");
+}
 async function requireUser(req, _res, next) {
-  const header = req.headers.authorization ?? "";
+  let header = req.headers.authorization ?? "";
+  if (!header && req.method === "GET" && typeof req.query.token === "string" && req.query.token.trim() && (/^\/sessions\/\d+\/report\.pdf$/.test(req.path) || req.path === "/analytics/attendance")) {
+    header = `Bearer ${req.query.token.trim()}`;
+  }
   if (header.startsWith("Bearer pv.")) {
     const pv = readPreviewToken(header.slice(7));
     const admin = pv ? await loadMe(pv.adminId) : null;
@@ -50108,6 +50130,7 @@ function hasGrant(user, permission, intramuralId) {
 function canSeeIntramural(user, ref) {
   if (user.isSuperAdmin) return true;
   if (user.status !== "active") return false;
+  if (user.isHeadmaster) return user.headmasterIntramuralId !== null && user.headmasterIntramuralId === ref.id;
   if (user.role === "parent") return user.childIntramurals.includes(ref.id);
   if (!user.intramurals.includes(ref.id)) return false;
   return ref.countryId === user.countryId || hasGrant(user, COUNTRY_OVERRIDE, null);
@@ -50117,14 +50140,17 @@ var PERMISSION_ALIASES = {
   "can_edit_schedule": ["schedules.edit"],
   "roles.assign": ["can_assign_coach_roles"],
   "can_assign_coach_roles": ["roles.assign"],
-  "attendance.take": ["can_manage_players_attendance"],
-  "players.register": ["can_manage_players_attendance"],
-  "can_manage_players_attendance": ["attendance.take", "players.register"],
+  "attendance.take": ["can_manage_players_attendance", "can_manage_attendance"],
+  "players.register": ["can_manage_players_attendance", "can_manage_attendance"],
+  "can_manage_players_attendance": ["attendance.take", "players.register", "can_manage_attendance"],
+  "can_manage_attendance": ["can_manage_players_attendance", "attendance.take", "players.register"],
+  "can_post_updates": ["can_post_announcements"],
+  "can_post_announcements": ["can_post_updates"],
   "can_view_payment_status": ["payments.manage"]
 };
 function can(user, permission, ref) {
   if (user.isSuperAdmin) return !revokedForAdmin(user, permission);
-  if (user.role === "parent" || !canSeeIntramural(user, ref)) return false;
+  if (user.role === "parent" || user.isHeadmaster || !canSeeIntramural(user, ref)) return false;
   if (STAFF_BASE.includes(permission)) return true;
   if (hasGrant(user, permission, ref.id)) return true;
   const aliases = PERMISSION_ALIASES[permission];
@@ -50145,15 +50171,31 @@ async function requirePermission(user, permission, intramuralId) {
   return ref;
 }
 function requireStaff(user) {
-  if (user.role === "parent") throw new HttpError(403, "This is for coaches and admins");
+  if (user.role === "parent" || user.isHeadmaster) throw new HttpError(403, "This is for coaches and admins");
   if (user.status !== "active") throw new HttpError(403, "Your account is waiting for approval");
+}
+function requireHeadmaster(user) {
+  if (!user.isHeadmaster || user.status !== "active" || user.headmasterIntramuralId == null) {
+    throw new HttpError(403, "This is only available to an active school headmaster");
+  }
+  return user.headmasterIntramuralId;
 }
 function requireSuperAdmin(user) {
   if (!user.isSuperAdmin) throw new HttpError(403, "Only an Admin or Super Admin can do this");
 }
+function coachAgeGroups(user, intramuralId) {
+  if (user.isSuperAdmin || user.isHeadmaster || user.role === "parent") return null;
+  const groups = user.ageGroupsByIntramural[intramuralId];
+  return groups && groups.length > 0 ? groups : null;
+}
+function canAccessAgeGroup(user, intramuralId, category) {
+  const allowedGroups = coachAgeGroups(user, intramuralId);
+  if (allowedGroups === null) return true;
+  return Boolean(category) && allowedGroups.includes(category);
+}
 async function requirePlayer(user, playerId) {
   const row = await one(
-    `SELECT id, intramural_id AS "intramuralId" FROM players WHERE id = $1`,
+    `SELECT id, intramural_id AS "intramuralId", category FROM players WHERE id = $1`,
     [playerId]
   );
   if (!row) throw new HttpError(404, "That player does not exist");
@@ -50162,12 +50204,15 @@ async function requirePlayer(user, playerId) {
     if (user.status !== "active" || !user.children.includes(playerId)) throw new HttpError(403, "You can only see your own children");
   } else if (!canSeeIntramural(user, ref)) {
     throw new HttpError(403, "You do not have access to this player");
+  } else if (!canAccessAgeGroup(user, row.intramuralId, row.category)) {
+    throw new HttpError(403, "You only have access to players in your assigned age groups");
   }
   return { ...row, ref };
 }
 function visibleIntramuralIds(user) {
   if (user.isSuperAdmin) return null;
   if (user.status !== "active") return [];
+  if (user.isHeadmaster) return user.headmasterIntramuralId !== null ? [user.headmasterIntramuralId] : [];
   if (user.role === "parent") return user.childIntramurals;
   return user.intramurals;
 }
@@ -51984,64 +52029,6 @@ function ageGroupFor(birthYear, seasonYear) {
   return "U17";
 }
 
-// server/lib/notify.ts
-async function notify(userIds, n, client = getPool()) {
-  const ids = [...new Set(userIds)];
-  if (ids.length === 0) return;
-  await query(
-    `INSERT INTO notifications (user_id, kind, title, body, link, urgent, author_name, author_title)
-     SELECT unnest($1::int[]), $2, $3, $4, $5, $6, $7, $8`,
-    [ids, n.kind, n.title, n.body ?? "", n.link ?? "", n.urgent ?? false, n.authorName ?? "", n.authorTitle ?? ""],
-    client
-  );
-}
-async function parentsOf(playerId, client = getPool()) {
-  const rows = await query(
-    `SELECT parent_id AS id FROM parent_children WHERE player_id = $1 AND verified_at IS NOT NULL`,
-    [playerId],
-    client
-  );
-  return rows.map((r) => r.id);
-}
-async function parentsInIntramural(intramuralId) {
-  const rows = await query(
-    `SELECT DISTINCT pc.parent_id AS id FROM parent_children pc JOIN players p ON p.id = pc.player_id
-      WHERE p.intramural_id = $1 AND pc.verified_at IS NOT NULL
-     UNION
-     SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
-      WHERE ui.intramural_id = $1 AND u.role = 'parent' AND u.status = 'active'`,
-    [intramuralId]
-  );
-  return rows.map((r) => r.id);
-}
-async function staffInIntramural(intramuralId) {
-  const rows = await query(
-    `SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
-      WHERE ui.intramural_id = $1 AND u.role IN ('coach', 'admin', 'super_admin') AND u.status = 'active'
-     UNION
-     SELECT u.id FROM users u WHERE u.role IN ('admin', 'super_admin') AND u.status = 'active'`,
-    [intramuralId]
-  );
-  return rows.map((r) => r.id);
-}
-async function parentApprovers(intramuralId) {
-  const rows = await query(
-    `SELECT u.id FROM users u WHERE u.role = 'super_admin'
-     UNION
-     SELECT ui.user_id FROM user_intramurals ui
-       JOIN user_permissions up ON up.user_id = ui.user_id AND up.permission = 'parents.approve'
-            AND (up.intramural_id IS NULL OR up.intramural_id = ui.intramural_id)
-            AND (up.expires_at IS NULL OR up.expires_at > now())
-      WHERE ui.intramural_id = $1`,
-    [intramuralId]
-  );
-  return rows.map((r) => r.id);
-}
-async function allAdmins() {
-  const rows = await query(`SELECT id FROM users WHERE role IN ('admin', 'super_admin') AND status = 'active'`);
-  return rows.map((r) => r.id);
-}
-
 // server/routes/intramurals.ts
 var import_express = __toESM(require_express2(), 1);
 
@@ -52114,7 +52101,7 @@ var INTRAMURAL_FIELDS = `
   i.session_weekday AS "sessionWeekday", to_char(i.session_start, 'HH24:MI') AS "sessionStart",
   to_char(i.session_end, 'HH24:MI') AS "sessionEnd", i.location, i.dress_code AS "dressCode", i.requirements,
   i.availability_options AS "availabilityOptions", i.default_roles AS "defaultRoles",
-  i.default_schedule AS "defaultSchedule", i.teams, i.categories, i.archived, i.program_mode AS "programMode",
+  i.default_schedule AS "defaultSchedule", i.teams, i.has_virtue_teams AS "hasVirtueTeams", i.categories, i.archived, i.program_mode AS "programMode",
   to_char(i.term_start, 'YYYY-MM-DD') AS "termStart", to_char(i.term_end, 'YYYY-MM-DD') AS "termEnd",
   i.country_id AS "countryId", c.name AS "countryName", c.currency, c.time_zone AS "timeZone", c.mpesa`;
 async function ensureUpcomingSessions(intramuralId) {
@@ -52167,7 +52154,8 @@ intramuralRoutes.get("/intramurals", async (req, res) => {
          FROM sessions WHERE intramural_id = $1 AND date >= $2 AND NOT cancelled ORDER BY date, start_time LIMIT 1`,
       [r.id, today(r.timeZone)]
     );
-    out.push({ ...r, teams: r.programMode === "school" ? r.teams : [], dayLabel: sessionDayLabel(r.sessionWeekday), nextSession: next ?? null, myPermissions: permissionsHere(user, r) });
+    const hasVirtueTeams = Boolean(r.hasVirtueTeams);
+    out.push({ ...r, hasVirtueTeams, teams: hasVirtueTeams ? r.teams : [], dayLabel: sessionDayLabel(r.sessionWeekday), nextSession: next ?? null, myPermissions: permissionsHere(user, r) });
   }
   res.json(out);
 });
@@ -52210,10 +52198,12 @@ intramuralRoutes.get("/intramurals/:id", async (req, res) => {
     [user.id, id]
   );
   const payCfg = await paymentConfig(id);
+  const hasVirtueTeams = Boolean(row.hasVirtueTeams);
   const result = {
     ...row,
-    // Clubs don't use the 4 Virtue Teams.
-    teams: row.programMode === "school" ? row.teams : [],
+    // Virtue teams apply strictly to Rafiki Classical.
+    hasVirtueTeams,
+    teams: hasVirtueTeams ? row.teams : [],
     dayLabel: sessionDayLabel(row.sessionWeekday),
     myPermissions: permissionsHere(user, ref),
     // The age groups this coach works with here (empty = all).
@@ -52222,8 +52212,8 @@ intramuralRoutes.get("/intramurals/:id", async (req, res) => {
     assigned: !!mine,
     paymentConfig: payCfg
   };
-  result.airtable = can(user, "airtable.manage", ref) ? air : { formUrl: air?.formUrl ?? "", searchEnabled: Boolean(air?.baseId && air?.tableName && (air?.hasToken || process.env.AIRTABLE_API_KEY)) };
-  if (user.role !== "parent") {
+  result.airtable = can(user, "airtable.manage", ref) ? air : { formUrl: air?.formUrl ?? "", searchEnabled: Boolean(air?.baseId && air?.tableName && (air?.hasToken || config2.airtableApiKey)) };
+  if (user.role !== "parent" && !user.isHeadmaster) {
     result.equipment = await query(`SELECT id, name, expected, active FROM equipment_items WHERE intramural_id = $1 ORDER BY id`, [id]);
   }
   res.json(result);
@@ -52251,6 +52241,7 @@ var setupInput = external_exports.object({
   defaultRoles: external_exports.array(external_exports.string().trim().min(1).max(60)).max(20),
   categories: external_exports.array(external_exports.string().trim().min(1).max(40)).max(20),
   teams: external_exports.array(external_exports.object({ id: external_exports.string().min(1).max(30), name: external_exports.string().min(1).max(40), color: external_exports.string().max(9) })).max(12),
+  hasVirtueTeams: external_exports.boolean(),
   programMode: external_exports.enum(["school", "club"]),
   termStart: external_exports.string().refine(isDate, "Pick a date").nullable(),
   termEnd: external_exports.string().refine(isDate, "Pick a date").nullable(),
@@ -52259,10 +52250,16 @@ var setupInput = external_exports.object({
 intramuralRoutes.patch("/intramurals/:id", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  await requirePermission(user, "schedules.edit", id);
+  requireAllowed(user, "intramurals.edit");
+  const existing = await one(`SELECT id, slug FROM intramurals WHERE id = $1`, [id]);
+  if (!existing) throw new HttpError(404, "That intramural does not exist");
   const s = setupInput.parse(req.body);
   if (s.sessionStart && s.sessionEnd && s.sessionEnd <= s.sessionStart) throw new HttpError(400, "The session must end after it starts");
   if (s.termStart && s.termEnd && s.termEnd < s.termStart) throw new HttpError(400, "The term must end after it starts");
+  const isRafiki = existing.slug === "rafiki";
+  if (!isRafiki && (s.hasVirtueTeams === true || s.teams !== void 0 && s.teams.length > 0)) {
+    throw new HttpError(400, "Virtue teams apply only to Rafiki Classical");
+  }
   const cols = {
     name: s.name,
     short_code: s.shortCode?.toUpperCase(),
@@ -52277,7 +52274,8 @@ intramuralRoutes.patch("/intramurals/:id", async (req, res) => {
     default_schedule: s.defaultSchedule && JSON.stringify([...s.defaultSchedule].sort((a, b) => a.time.localeCompare(b.time))),
     default_roles: s.defaultRoles && JSON.stringify(s.defaultRoles),
     categories: s.categories && JSON.stringify(s.categories),
-    teams: s.teams && JSON.stringify(s.teams),
+    teams: s.teams !== void 0 ? JSON.stringify(isRafiki ? s.teams : []) : void 0,
+    has_virtue_teams: s.hasVirtueTeams !== void 0 ? isRafiki ? s.hasVirtueTeams : false : void 0,
     availability_options: s.availabilityOptions && JSON.stringify(s.availabilityOptions),
     program_mode: s.programMode,
     term_start: s.termStart,
@@ -52329,7 +52327,8 @@ var equipmentInput = external_exports.object({
 intramuralRoutes.put("/intramurals/:id/equipment", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  await requirePermission(user, "schedules.edit", id);
+  requireAllowed(user, "intramurals.edit");
+  await intramuralRef(id);
   const { items } = equipmentInput.parse(req.body);
   for (const it of items) {
     if (it.id) {
@@ -52347,7 +52346,8 @@ intramuralRoutes.get("/intramurals/:id/summary", async (req, res) => {
   const ref = await requireSee(user, id);
   const row = await one(
     `SELECT (SELECT count(*) FROM players WHERE intramural_id = $1 AND active) AS players,
-            (SELECT count(*) FROM user_intramurals WHERE intramural_id = $1) AS coaches,
+            (SELECT count(*) FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+              WHERE ui.intramural_id = $1 AND u.role IN ('super_admin', 'admin', 'coach') AND u.status = 'active') AS coaches,
             (SELECT round(100.0 * count(*) FILTER (WHERE a.status IN ('present','late')) / nullif(count(*),0))
                FROM attendance a JOIN sessions s ON s.id = a.session_id WHERE s.intramural_id = $1 AND s.date >= current_date - 60) AS "attendanceRate",
             (SELECT count(*) FROM injuries j JOIN players p ON p.id = j.player_id WHERE p.intramural_id = $1 AND j.created_at > now() - interval '14 days') AS "recentInjuries"`,
@@ -52363,11 +52363,14 @@ intramuralRoutes.get("/intramurals/:id/summary", async (req, res) => {
 
 // server/demo.ts
 var DEMO_PASSWORD = "ambassadors1";
+var DEMO_HEADMASTER_PASSWORD = "Headmaster123!";
 var DEMO_ACCOUNTS = [
-  { role: "Super Admin", email: "director@demo.ambassadors" },
-  { role: "Coordinator", email: "kate@demo.ambassadors" },
-  { role: "Coach", email: "coach@demo.ambassadors" },
-  { role: "Parent", email: "parent@demo.ambassadors" }
+  { role: "Super Admin", email: "director@demo.ambassadors", password: DEMO_PASSWORD },
+  { role: "Coordinator", email: "kate@demo.ambassadors", password: DEMO_PASSWORD },
+  { role: "Coach", email: "coach@demo.ambassadors", password: DEMO_PASSWORD },
+  { role: "Parent", email: "parent@demo.ambassadors", password: DEMO_PASSWORD },
+  { role: "Headmaster (Rafiki)", email: "headmaster.rafiki@ambassadors.demo", password: DEMO_HEADMASTER_PASSWORD },
+  { role: "Headmaster (Daniels)", email: "headmaster.daniels@ambassadors.demo", password: DEMO_HEADMASTER_PASSWORD }
 ];
 async function seedDemo() {
   const existing = await one(`SELECT count(*) AS n FROM users`);
@@ -52503,6 +52506,7 @@ Daniels School main pitch','/schedule', false, 'Kate Agosa', 'Human Resource')`,
       ($1, $3, 'Denilson Mwenjwa', 'Intramural Coordinator', 'parents', 'Saturday Match Bus Departure', 'The school bus leaves the Rafiki front gate at 8:15 AM sharp for the match at The Daniels Schools.', true)`,
     [rafiki, admin, coachA]
   );
+  await seedDemoHeadmasters();
   return true;
 }
 async function seedDemoExtras() {
@@ -52650,6 +52654,39 @@ async function seedDemoTitles() {
   }
   await query(`INSERT INTO app_settings (key, value) VALUES ('demo_titles_seeded', '1') ON CONFLICT DO NOTHING`);
 }
+async function seedDemoHeadmasters() {
+  const ke = await one(`SELECT id FROM countries WHERE code = 'KE'`);
+  if (!ke) return;
+  const rafiki = await one(`SELECT id FROM intramurals WHERE slug = 'rafiki'`);
+  const daniels = await one(`SELECT id FROM intramurals WHERE slug = 'daniels'`);
+  const hash3 = await bcryptjs_default.hash(DEMO_HEADMASTER_PASSWORD, 10);
+  if (rafiki) {
+    await query(
+      `INSERT INTO users (email, name, position_title, password_hash, role, status, country_id, headmaster_intramural_id)
+       VALUES ($1, $2, $3, $4, 'headmaster', 'active', $5, $6)
+       ON CONFLICT (lower(email)) DO UPDATE
+         SET name = EXCLUDED.name,
+             position_title = EXCLUDED.position_title,
+             role = 'headmaster',
+             status = 'active',
+             headmaster_intramural_id = EXCLUDED.headmaster_intramural_id`,
+      ["headmaster.rafiki@ambassadors.demo", "Dr. Grace Wanjiku", "Headmaster \u2014 Rafiki Classical", hash3, ke.id, rafiki.id]
+    );
+  }
+  if (daniels) {
+    await query(
+      `INSERT INTO users (email, name, position_title, password_hash, role, status, country_id, headmaster_intramural_id)
+       VALUES ($1, $2, $3, $4, 'headmaster', 'active', $5, $6)
+       ON CONFLICT (lower(email)) DO UPDATE
+         SET name = EXCLUDED.name,
+             position_title = EXCLUDED.position_title,
+             role = 'headmaster',
+             status = 'active',
+             headmaster_intramural_id = EXCLUDED.headmaster_intramural_id`,
+      ["headmaster.daniels@ambassadors.demo", "Mr. Peter Ochieng", "Headmaster \u2014 The Daniels Schools", hash3, ke.id, daniels.id]
+    );
+  }
+}
 
 // server/routes/auth.ts
 var publicAuthRoutes = (0, import_express2.Router)();
@@ -52658,20 +52695,15 @@ var password = external_exports.string().min(8, "Use at least 8 characters for t
 publicAuthRoutes.get("/info", (_req, res) => {
   res.json(config2.demo ? { demo: true, password: DEMO_PASSWORD, accounts: DEMO_ACCOUNTS } : { demo: false });
 });
+publicAuthRoutes.get("/auth/demo-accounts", (_req, res) => {
+  res.json(config2.demo ? { demo: true, password: DEMO_PASSWORD, accounts: DEMO_ACCOUNTS } : { demo: false, accounts: [] });
+});
 publicAuthRoutes.get("/countries", async (_req, res) => {
   res.json(
     await query(
       `SELECT id, code, name, currency, phone_prefix AS "phonePrefix", mpesa FROM countries WHERE active ORDER BY name`
     )
   );
-});
-var signupInput = external_exports.object({
-  countryId: external_exports.number().int(),
-  role: external_exports.enum(["coach", "parent"]),
-  name: external_exports.string().trim().min(2, "Enter your full name").max(100),
-  email: external_exports.email("Enter a valid email address"),
-  phone: external_exports.string().trim().min(6, "Enter your phone number").max(30),
-  password
 });
 function duplicateMessage(err) {
   const e = err;
@@ -52681,50 +52713,8 @@ function duplicateMessage(err) {
   }
   throw err;
 }
-publicAuthRoutes.post("/auth/signup", async (req, res) => {
-  const input2 = signupInput.parse(req.body);
-  const country = await one(`SELECT id, phone_prefix AS prefix FROM countries WHERE id = $1 AND active`, [input2.countryId]);
-  if (!country) throw new HttpError(400, "Choose your country");
-  const email3 = normalizeEmail(input2.email);
-  const phone = normalizePhone(input2.phone, country.prefix);
-  if (!phone) throw new HttpError(400, "That phone number does not look right");
-  const name = titleCaseName(input2.name);
-  const creator = isCreatorEmail(email3);
-  const role = creator ? "super_admin" : input2.role;
-  const status = role === "parent" ? "pending" : "active";
-  const user = await transaction(async (c) => {
-    const row = (await c.query(
-      `INSERT INTO users (email, phone, name, password_hash, role, status, country_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, token_version AS v`,
-      [email3, phone, name, await bcryptjs_default.hash(input2.password, 10), role, status, country.id]
-    ).catch(duplicateMessage)).rows[0];
-    if (role === "parent") {
-      await c.query(
-        `INSERT INTO parent_children (parent_id, player_id)
-         SELECT $1, p.id FROM players p JOIN intramurals i ON i.id = p.intramural_id
-          WHERE i.country_id = $4 AND (lower(p.guardian_email) = $2 OR p.guardian_phone = $3)
-         ON CONFLICT DO NOTHING`,
-        [row.id, email3, phone, country.id]
-      );
-    }
-    return row;
-  });
-  if (role === "parent") {
-    const intramurals = await query(
-      `SELECT DISTINCT p.intramural_id AS id FROM parent_children pc JOIN players p ON p.id = pc.player_id WHERE pc.parent_id = $1`,
-      [user.id]
-    );
-    for (const i of intramurals) {
-      await notify(await parentApprovers(i.id), {
-        kind: "approval",
-        title: `${name} signed up as a parent`,
-        body: "Confirm which children are theirs so they can see their progress.",
-        link: `/admin/${i.id}/people`
-      });
-    }
-  }
-  await audit(user.id, "signup", { role });
-  res.status(201).json({ token: issueToken(user.id, user.v), me: await loadMe(user.id) });
+publicAuthRoutes.post("/auth/signup", (_req, res) => {
+  res.status(403).json({ error: "Self-registration is disabled. Please ask Ambassadors Football staff to create your account." });
 });
 var loginInput = external_exports.object({
   identifier: external_exports.string().trim().min(3),
@@ -52739,7 +52729,7 @@ publicAuthRoutes.post("/auth/login", async (req, res) => {
   const byEmail = input2.identifier.includes("@");
   const phone = byEmail ? null : normalizePhone(input2.identifier);
   const user = await one(
-    byEmail ? `SELECT id, role, password_hash, token_version AS v FROM users WHERE lower(email) = $1` : `SELECT id, role, password_hash, token_version AS v FROM users WHERE phone = $1`,
+    byEmail ? `SELECT id, email, role, status, password_hash, token_version AS v FROM users WHERE lower(email) = $1` : `SELECT id, email, role, status, password_hash, token_version AS v FROM users WHERE phone = $1`,
     [byEmail ? normalizeEmail(input2.identifier) : phone]
   );
   if (!user || !await bcryptjs_default.compare(input2.password, user.password_hash)) {
@@ -52747,8 +52737,11 @@ publicAuthRoutes.post("/auth/login", async (req, res) => {
     throw new HttpError(401, "That email/phone and password do not match");
   }
   clearLoginFailures(key);
+  if (user.status === "suspended") {
+    throw new HttpError(403, "Account suspended");
+  }
   if (input2.portal === "parents" && user.role !== "parent") {
-    throw new HttpError(403, "This is the parent portal. Coaches and admins sign in on the staff page.", { code: "use_staff_login" });
+    throw new HttpError(403, "This is the parent portal. Coaches, headmasters and admins sign in on the staff page.", { code: "use_staff_login" });
   }
   if (input2.portal === "staff" && user.role === "parent") {
     throw new HttpError(403, "Parents sign in through the parent portal.", { code: "use_parent_portal" });
@@ -52777,7 +52770,7 @@ accountRoutes.patch("/me", async (req, res) => {
       user.id,
       input2.name ? titleCaseName(input2.name) : null,
       phone ?? null,
-      user.role !== "parent" && input2.positionTitle !== void 0 ? input2.positionTitle : null
+      user.isSuperAdmin && input2.positionTitle !== void 0 ? input2.positionTitle : null
     ]
   ).catch(duplicateMessage);
   res.json(await loadMe(user.id));
@@ -52817,6 +52810,53 @@ accountRoutes.delete("/me", async (req, res) => {
 // server/routes/creator.ts
 var import_express3 = __toESM(require_express2(), 1);
 import { randomBytes as randomBytes3 } from "node:crypto";
+
+// server/lib/notify.ts
+async function notify(userIds, n, client = getPool()) {
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return;
+  await query(
+    `INSERT INTO notifications (user_id, kind, title, body, link, urgent, author_name, author_title)
+     SELECT unnest($1::int[]), $2, $3, $4, $5, $6, $7, $8`,
+    [ids, n.kind, n.title, n.body ?? "", n.link ?? "", n.urgent ?? false, n.authorName ?? "", n.authorTitle ?? ""],
+    client
+  );
+}
+async function parentsOf(playerId, client = getPool()) {
+  const rows = await query(
+    `SELECT parent_id AS id FROM parent_children WHERE player_id = $1 AND verified_at IS NOT NULL`,
+    [playerId],
+    client
+  );
+  return rows.map((r) => r.id);
+}
+async function parentsInIntramural(intramuralId) {
+  const rows = await query(
+    `SELECT DISTINCT pc.parent_id AS id FROM parent_children pc JOIN players p ON p.id = pc.player_id
+      WHERE p.intramural_id = $1 AND pc.verified_at IS NOT NULL
+     UNION
+     SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+      WHERE ui.intramural_id = $1 AND u.role = 'parent' AND u.status = 'active'`,
+    [intramuralId]
+  );
+  return rows.map((r) => r.id);
+}
+async function staffInIntramural(intramuralId) {
+  const rows = await query(
+    `SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+      WHERE ui.intramural_id = $1 AND u.role IN ('coach', 'admin', 'super_admin') AND u.status = 'active'
+     UNION
+     SELECT u.id FROM users u WHERE u.role IN ('admin', 'super_admin') AND u.status = 'active'`,
+    [intramuralId]
+  );
+  return rows.map((r) => r.id);
+}
+async function allAdmins() {
+  const rows = await query(`SELECT id FROM users WHERE role IN ('admin', 'super_admin') AND status = 'active'`);
+  return rows.map((r) => r.id);
+}
+
+// server/routes/creator.ts
 var creatorRoutes = (0, import_express3.Router)();
 function areaOf(path4) {
   if (path4.startsWith("/users")) return "coaches.manage";
@@ -52838,6 +52878,7 @@ creatorRoutes.get("/creator/users", async (req, res) => {
   const countryId = req.query.countryId ? Number(req.query.countryId) : null;
   const users = await query(
     `SELECT u.id, u.email, u.phone, u.name, u.position_title AS "positionTitle", u.role, u.status, u.country_id AS "countryId", c.name AS country, u.created_at AS "createdAt",
+            u.headmaster_intramural_id AS "headmasterIntramuralId", hm.name AS "headmasterIntramuralName",
             coalesce((SELECT array_agg(intramural_id ORDER BY intramural_id) FROM user_intramurals WHERE user_id = u.id), '{}') AS intramurals,
             coalesce((SELECT json_agg(json_build_object(
                           'intramuralId', ui.intramural_id,
@@ -52855,10 +52896,12 @@ creatorRoutes.get("/creator/users", async (req, res) => {
             coalesce((SELECT json_agg(json_build_object('permission', permission, 'intramuralId', intramural_id, 'expiresAt', expires_at))
                         FROM user_permissions WHERE user_id = u.id AND (expires_at IS NULL OR expires_at > now())), '[]') AS grants,
             coalesce((SELECT array_agg(player_id) FROM parent_children WHERE parent_id = u.id AND verified_at IS NOT NULL), '{}') AS children
-       FROM users u LEFT JOIN countries c ON c.id = u.country_id
+       FROM users u
+       LEFT JOIN countries c ON c.id = u.country_id
+       LEFT JOIN intramurals hm ON hm.id = u.headmaster_intramural_id
       WHERE ($1::int IS NULL OR u.country_id = $1)
         AND ($2::text IS NULL OR ($2 = 'parents') = (u.role = 'parent'))
-      ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'coach' THEN 2 ELSE 3 END, u.name`,
+      ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 WHEN 'coach' THEN 2 WHEN 'headmaster' THEN 3 ELSE 4 END, u.name`,
     [countryId, req.query.kind === "staff" || req.query.kind === "parents" ? String(req.query.kind) : null, [...INTRAMURAL_PRIVILEGES]]
   );
   res.json(users.map((u) => ({ ...u, isCreator: isCreatorEmail(u.email) })));
@@ -52874,8 +52917,9 @@ var createInput = external_exports.object({
   positionTitle: external_exports.string().trim().max(80).default(""),
   email: external_exports.email(),
   phone: external_exports.string().trim().max(30).default(""),
-  role: external_exports.enum(["super_admin", "admin", "coach", "parent"]),
+  role: external_exports.enum(["super_admin", "admin", "coach", "headmaster", "parent"]),
   countryId: external_exports.number().int(),
+  headmasterIntramuralId: external_exports.number().int().nullable().optional(),
   /** Optional temporary password chosen by the admin (else one is generated). */
   password: external_exports.string().min(8, "Temporary passwords need at least 8 characters").max(100).optional(),
   assignments: external_exports.array(assignmentItemInput).max(200).optional()
@@ -52886,16 +52930,30 @@ creatorRoutes.post("/creator/users", async (req, res) => {
   guardAdminAccounts(actor, [input2.role]);
   const country = await one(`SELECT phone_prefix AS prefix FROM countries WHERE id = $1`, [input2.countryId]);
   if (!country) throw new HttpError(400, "Choose a country");
+  let headmasterIntramuralId = null;
+  if (input2.role === "headmaster") {
+    if (input2.headmasterIntramuralId == null) {
+      throw new HttpError(400, "Select a school for this headmaster account");
+    }
+    const school = await one(`SELECT id FROM intramurals WHERE id = $1 AND NOT archived`, [input2.headmasterIntramuralId]);
+    if (!school) throw new HttpError(400, "Selected school does not exist");
+    headmasterIntramuralId = school.id;
+  }
   const phone = input2.phone ? normalizePhone(input2.phone, country.prefix) : null;
   if (input2.phone && !phone) throw new HttpError(400, "That phone number does not look right");
   const temporary = input2.password ?? randomBytes3(6).toString("base64url");
   const row = await transaction(async (c) => {
     const created = (await c.query(
-      `INSERT INTO users (email, phone, name, position_title, password_hash, role, status, country_id, must_change_password)
-           VALUES ($1,$2,$3,$4,$5,$6,'active',$7,true) RETURNING id`,
-      [normalizeEmail(input2.email), phone, titleCaseName(input2.name), input2.positionTitle, await bcryptjs_default.hash(temporary, 10), input2.role, input2.countryId]
+      `INSERT INTO users (email, phone, name, position_title, password_hash, role, status, country_id, headmaster_intramural_id, must_change_password)
+           VALUES ($1,$2,$3,$4,$5,$6,'active',$7,$8,true) RETURNING id`,
+      [normalizeEmail(input2.email), phone, titleCaseName(input2.name), input2.positionTitle, await bcryptjs_default.hash(temporary, 10), input2.role, input2.countryId, headmasterIntramuralId]
     ).catch((err) => {
-      if (err.code === "23505") throw new HttpError(409, "An account with this email or phone already exists");
+      if (err.code === "23505") {
+        throw new HttpError(
+          409,
+          err.constraint === "users_phone_uq" ? "An account with this phone number already exists" : "An account with this email already exists"
+        );
+      }
       throw err;
     })).rows[0];
     if (input2.role === "admin") {
@@ -52904,7 +52962,7 @@ creatorRoutes.post("/creator/users", async (req, res) => {
         [created.id, [...ADMIN_PERMISSIONS], actor.id]
       );
     }
-    if (input2.assignments?.length) {
+    if (input2.role !== "headmaster" && input2.assignments?.length) {
       for (const a of input2.assignments) {
         await c.query(
           `INSERT INTO user_intramurals (user_id, intramural_id, intramural_role, age_groups) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
@@ -52920,25 +52978,39 @@ creatorRoutes.post("/creator/users", async (req, res) => {
     }
     return created;
   });
-  await audit(actor.id, "user_created", { userId: row.id, role: input2.role, positionTitle: input2.positionTitle });
+  await audit(actor.id, "user_created", { userId: row.id, role: input2.role, positionTitle: input2.positionTitle, headmasterIntramuralId });
   res.status(201).json({ id: row.id, temporaryPassword: temporary });
 });
 var updateInput = external_exports.object({
   name: external_exports.string().trim().min(2).max(100).optional(),
   positionTitle: external_exports.string().trim().max(80).optional(),
-  role: external_exports.enum(["super_admin", "admin", "coach", "parent"]).optional(),
+  role: external_exports.enum(["super_admin", "admin", "coach", "headmaster", "parent"]).optional(),
   status: external_exports.enum(["pending", "active", "suspended"]).optional(),
-  countryId: external_exports.number().int().optional()
+  countryId: external_exports.number().int().optional(),
+  headmasterIntramuralId: external_exports.number().int().nullable().optional()
 });
 creatorRoutes.patch("/creator/users/:id", async (req, res) => {
   const actor = me(req);
   const id = Number(req.params.id);
   const input2 = updateInput.parse(req.body);
-  const target = await one(`SELECT id, email, role FROM users WHERE id = $1`, [id]);
+  const target = await one(
+    `SELECT id, email, role, headmaster_intramural_id AS "headmasterIntramuralId" FROM users WHERE id = $1`,
+    [id]
+  );
   if (!target) throw new HttpError(404, "That person does not exist");
   guardAdminAccounts(actor, [target.role, input2.role]);
   if (isCreatorEmail(target.email) && (input2.role || input2.status)) throw new HttpError(400, "The creator's role is set by CREATOR_EMAIL and cannot be changed here");
   if (id === actor.id && input2.role && input2.role !== target.role) throw new HttpError(400, "Ask another Admin to change your own role");
+  const nextRole = input2.role ?? target.role;
+  let nextHeadmasterIntramuralId = null;
+  if (nextRole === "headmaster") {
+    const candidate = input2.headmasterIntramuralId !== void 0 ? input2.headmasterIntramuralId : target.headmasterIntramuralId;
+    if (candidate == null) throw new HttpError(400, "Select a school for this headmaster account");
+    const school = await one(`SELECT id FROM intramurals WHERE id = $1 AND NOT archived`, [candidate]);
+    if (!school) throw new HttpError(400, "Selected school does not exist");
+    nextHeadmasterIntramuralId = school.id;
+  }
+  const roleOrSchoolChanged = input2.role !== void 0 && input2.role !== target.role || nextHeadmasterIntramuralId !== target.headmasterIntramuralId;
   await transaction(async (c) => {
     await c.query(
       `UPDATE users SET
@@ -52947,10 +53019,24 @@ creatorRoutes.patch("/creator/users/:id", async (req, res) => {
               role = coalesce($4, role),
               status = coalesce($5, status),
               country_id = coalesce($6, country_id),
-              token_version = CASE WHEN $4 IS DISTINCT FROM NULL AND $4 <> role THEN token_version + 1 ELSE token_version END
+              headmaster_intramural_id = $7,
+              token_version = CASE WHEN $8 THEN token_version + 1 ELSE token_version END
         WHERE id = $1`,
-      [id, input2.name ? titleCaseName(input2.name) : null, input2.positionTitle ?? null, input2.role ?? null, input2.status ?? null, input2.countryId ?? null]
+      [
+        id,
+        input2.name ? titleCaseName(input2.name) : null,
+        input2.positionTitle ?? null,
+        input2.role ?? null,
+        input2.status ?? null,
+        input2.countryId ?? null,
+        nextHeadmasterIntramuralId,
+        roleOrSchoolChanged
+      ]
     );
+    if (nextRole === "headmaster") {
+      await c.query(`DELETE FROM user_intramurals WHERE user_id = $1`, [id]);
+      await c.query(`DELETE FROM user_permissions WHERE user_id = $1`, [id]);
+    }
     if (input2.role === "admin" && target.role !== "admin") {
       await c.query(
         `INSERT INTO user_permissions (user_id, permission, granted_by)
@@ -52962,7 +53048,7 @@ creatorRoutes.patch("/creator/users/:id", async (req, res) => {
       await c.query(`DELETE FROM user_permissions WHERE user_id = $1 AND permission <> $2`, [id, COUNTRY_OVERRIDE]);
     }
   });
-  await audit(actor.id, "user_updated", { userId: id, ...input2 });
+  await audit(actor.id, "user_updated", { userId: id, ...input2, headmasterIntramuralId: nextHeadmasterIntramuralId });
   if (input2.role && input2.role !== target.role) {
     await notify([id], {
       kind: "privileges",
@@ -52983,7 +53069,9 @@ creatorRoutes.put("/creator/users/:id/permissions", async (req, res) => {
   const target = await one(`SELECT role FROM users WHERE id = $1`, [id]);
   if (!target) throw new HttpError(404, "That person does not exist");
   guardAdminAccounts(actor, [target.role]);
-  if (target.role === "parent") throw new HttpError(400, "Parents cannot hold staff permissions");
+  if (target.role === "parent" || target.role === "headmaster") {
+    throw new HttpError(400, "Parents and headmasters cannot hold staff permissions");
+  }
   await transaction(async (c) => {
     await c.query(`DELETE FROM user_permissions WHERE user_id = $1 AND intramural_id IS NULL`, [id]);
     if (permissions.length) {
@@ -53000,10 +53088,18 @@ creatorRoutes.put("/creator/users/:id/intramurals", async (req, res) => {
   const actor = me(req);
   const id = Number(req.params.id);
   const { intramuralIds } = external_exports.object({ intramuralIds: external_exports.array(external_exports.number().int()).max(200) }).parse(req.body);
+  const target = await one(`SELECT role FROM users WHERE id = $1`, [id]);
+  if (!target) throw new HttpError(404, "That person does not exist");
+  if (target.role === "headmaster") {
+    throw new HttpError(400, "Headmasters are bound to one school via headmasterIntramuralId");
+  }
   await transaction(async (c) => {
-    await c.query(`DELETE FROM user_intramurals WHERE user_id = $1`, [id]);
+    await c.query(`DELETE FROM user_intramurals WHERE user_id = $1 AND NOT (intramural_id = ANY($2::int[]))`, [id, intramuralIds]);
     if (intramuralIds.length) {
-      await c.query(`INSERT INTO user_intramurals (user_id, intramural_id) SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING`, [id, intramuralIds]);
+      await c.query(
+        `INSERT INTO user_intramurals (user_id, intramural_id) SELECT $1, unnest($2::int[]) ON CONFLICT (user_id, intramural_id) DO NOTHING`,
+        [id, intramuralIds]
+      );
     }
   });
   await audit(actor.id, "intramurals_set", { userId: id, intramuralIds });
@@ -53142,6 +53238,7 @@ creatorRoutes.put("/creator/users/:id/assignments", async (req, res) => {
   if (!target) throw new HttpError(404, "That person does not exist");
   guardAdminAccounts(actor, [target.role]);
   if (target.role === "parent") throw new HttpError(400, "Parents are linked through the Parents tab");
+  if (target.role === "headmaster") throw new HttpError(400, "Headmasters are bound to one school via headmasterIntramuralId");
   await transaction(async (c) => {
     await c.query(`DELETE FROM user_intramurals WHERE user_id = $1`, [id]);
     for (const a of assignments) {
@@ -53326,18 +53423,18 @@ peopleRoutes.get("/intramurals/:id/people", async (req, res) => {
                         FROM user_permissions up WHERE up.user_id = u.id AND (up.intramural_id IS NULL OR up.intramural_id = $1)
                          AND (up.expires_at IS NULL OR up.expires_at > now())), '[]') AS grants
        FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
-      WHERE ui.intramural_id = $1 AND u.status = 'active' AND u.role <> 'parent'
+      WHERE ui.intramural_id = $1 AND u.status = 'active' AND u.role IN ('super_admin', 'admin', 'coach')
       ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, ui.intramural_role = 'coordinator' DESC, u.name`,
     [id]
   );
-  const ref = await intramuralRef(id);
-  const showContacts = can(user, "roles.assign", ref);
+  const showContacts = allowed(user, "coaches.manage");
   res.json(staff.map((s) => showContacts ? s : { ...s, email: void 0, phone: void 0 }));
 });
 peopleRoutes.get("/intramurals/:id/available-coaches", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  const ref = await requirePermission(user, "roles.assign", id);
+  requireAllowed(user, "coaches.manage");
+  const ref = await requireSee(user, id);
   res.json(
     await query(
       `SELECT u.id, u.name, u.email FROM users u
@@ -53351,11 +53448,12 @@ peopleRoutes.get("/intramurals/:id/available-coaches", async (req, res) => {
 peopleRoutes.post("/intramurals/:id/coaches", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  const ref = await requirePermission(user, "roles.assign", id);
+  requireAllowed(user, "coaches.manage");
+  const ref = await requireSee(user, id);
   const input2 = external_exports.object({ userId: external_exports.number().int().optional(), email: external_exports.string().optional() }).parse(req.body);
   const target = input2.userId ? await one(`SELECT id, role, country_id AS "countryId", name FROM users WHERE id = $1`, [input2.userId]) : await one(`SELECT id, role, country_id AS "countryId", name FROM users WHERE lower(email) = $1`, [normalizeEmail(input2.email ?? "")]);
-  if (!target) throw new HttpError(404, "No coach account with that email. Ask them to sign up first.");
-  if (target.role === "parent") throw new HttpError(400, "That is a parent account");
+  if (!target) throw new HttpError(404, "No coach account with that email. Create their account in Creator Control first.");
+  if (target.role === "parent" || target.role === "headmaster") throw new HttpError(400, "Only staff accounts can be assigned as coaches");
   if (!user.isSuperAdmin && target.countryId !== ref.countryId) throw new HttpError(403, "That coach is registered in another country. Ask a Super Admin.");
   const ageGroups = external_exports.array(external_exports.enum(AGE_GROUPS)).max(AGE_GROUPS.length).default([]).parse(req.body?.ageGroups ?? []);
   await query(
@@ -53371,7 +53469,8 @@ peopleRoutes.post("/intramurals/:id/coaches", async (req, res) => {
 peopleRoutes.delete("/intramurals/:id/coaches/:userId", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  await requirePermission(user, "roles.assign", id);
+  requireAllowed(user, "coaches.manage");
+  await requireSee(user, id);
   const targetId = Number(req.params.userId);
   const target = await one(`SELECT role FROM users WHERE id = $1`, [targetId]);
   if (!target) throw new HttpError(404, "That person does not exist");
@@ -53510,7 +53609,8 @@ peopleRoutes.post("/parent-links/remove", async (req, res) => {
 peopleRoutes.put("/intramurals/:id/coaches/:userId/age-groups", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  await requirePermission(user, "roles.assign", id);
+  requireAllowed(user, "coaches.manage");
+  await requireSee(user, id);
   const { ageGroups } = external_exports.object({ ageGroups: external_exports.array(external_exports.enum(AGE_GROUPS)).max(AGE_GROUPS.length) }).parse(req.body);
   const row = await one(
     `UPDATE user_intramurals SET age_groups = $3 WHERE user_id = $1 AND intramural_id = $2 RETURNING user_id`,
@@ -53548,7 +53648,15 @@ async function recordAttendance(me2, input2) {
   const intramuralId = await sessionIntramural(input2.sessionId);
   await requirePermission(me2, "attendance.take", intramuralId);
   const playerIds = input2.entries.map((e) => e.playerId);
-  const valid = await query(`SELECT id FROM players WHERE id = ANY($1) AND intramural_id = $2`, [playerIds, intramuralId]);
+  const valid = await query(
+    `SELECT id, category FROM players WHERE id = ANY($1) AND intramural_id = $2`,
+    [playerIds, intramuralId]
+  );
+  for (const v of valid) {
+    if (!canAccessAgeGroup(me2, intramuralId, v.category)) {
+      throw new HttpError(403, "You can only record attendance for your assigned age groups");
+    }
+  }
   const ok = new Set(valid.map((v) => v.id));
   let saved = 0;
   for (const e of input2.entries) {
@@ -53596,7 +53704,8 @@ async function registerPlayer(me2, input2) {
     if (existing) return { id: existing.id, duplicate: true };
   }
   const country = await one(
-    `SELECT c.phone_prefix AS prefix FROM intramurals i JOIN countries c ON c.id = i.country_id WHERE i.id = $1`,
+    `SELECT c.phone_prefix AS prefix, i.has_virtue_teams AS "hasVirtueTeams"
+       FROM intramurals i JOIN countries c ON c.id = i.country_id WHERE i.id = $1`,
     [input2.intramuralId]
   );
   const phone = input2.guardianPhone ? normalizePhone(input2.guardianPhone, country?.prefix) : null;
@@ -53604,7 +53713,15 @@ async function registerPlayer(me2, input2) {
   const email3 = input2.guardianEmail ? normalizeEmail(input2.guardianEmail) : "";
   if (email3 && !external_exports.email().safeParse(email3).success) throw new HttpError(400, "The parent's email does not look right");
   const birthYear = input2.birthYear ?? (input2.dateOfBirth ? Number(input2.dateOfBirth.slice(0, 4)) : null);
-  const category = input2.category || (birthYear ? ageGroupFor(birthYear, Number(seasonOf(today()))) : "");
+  const rawCategory = input2.category.trim().replace(/^under\s*(\d+)$/i, "U$1").replace(/^u\s*(\d+)$/i, "U$1");
+  const category = rawCategory || (birthYear ? ageGroupFor(birthYear, Number(seasonOf(today()))) : "");
+  if (!canAccessAgeGroup(me2, input2.intramuralId, category)) {
+    throw new HttpError(403, "You can only register players in your assigned age groups");
+  }
+  const team = country?.hasVirtueTeams ? input2.team : "";
+  if (input2.checkIn && await sessionIntramural(input2.checkIn.sessionId) !== input2.intramuralId) {
+    throw new HttpError(400, "That session is not in this intramural");
+  }
   const firstName = titleCaseName(input2.firstName);
   const lastName = titleCaseName(input2.lastName);
   const dupe = await one(
@@ -53626,7 +53743,7 @@ async function registerPlayer(me2, input2) {
         lastName,
         input2.dateOfBirth ?? null,
         category,
-        input2.team,
+        team,
         titleCaseName(input2.guardianName),
         email3,
         phone ?? "",
@@ -53682,6 +53799,19 @@ var tallyInput = external_exports.object({
 async function addTally(me2, input2) {
   requireStaff(me2);
   await requirePermission(me2, "tally.write", input2.intramuralId);
+  if (input2.kind === "virtue_points") {
+    await requirePermission(me2, "can_manage_virtues_or_events", input2.intramuralId);
+    const im = await one(
+      `SELECT has_virtue_teams AS "hasVirtueTeams" FROM intramurals WHERE id = $1`,
+      [input2.intramuralId]
+    );
+    if (!im?.hasVirtueTeams) {
+      throw new HttpError(400, "Virtue teams (Fortitude, Wisdom, Temperance, Justice) apply only to Rafiki Classical");
+    }
+  }
+  if (input2.category && !canAccessAgeGroup(me2, input2.intramuralId, input2.category)) {
+    throw new HttpError(403, "You can only record tallies for your assigned age groups");
+  }
   if (input2.sessionId && await sessionIntramural(input2.sessionId) !== input2.intramuralId) throw new HttpError(400, "That session is not in this intramural");
   const row = await one(
     `INSERT INTO tally_events (intramural_id, session_id, kind, team, opponent, points, opponent_points, category, note, recorded_by, client_id)
@@ -53749,9 +53879,15 @@ var mentorshipInput = external_exports.object({
 async function addMentorshipLog(me2, input2) {
   requireStaff(me2);
   await requirePermission(me2, "mentorship.write", input2.intramuralId);
+  if (input2.sessionId && await sessionIntramural(input2.sessionId) !== input2.intramuralId) {
+    throw new HttpError(400, "That session is not in this intramural");
+  }
   if (input2.playerId) {
-    const p = await one(`SELECT intramural_id FROM players WHERE id = $1`, [input2.playerId]);
+    const p = await one(`SELECT intramural_id, category FROM players WHERE id = $1`, [input2.playerId]);
     if (!p || p.intramural_id !== input2.intramuralId) throw new HttpError(400, "That player is not in this intramural");
+    if (!canAccessAgeGroup(me2, input2.intramuralId, p.category)) {
+      throw new HttpError(403, "You only have access to players in your assigned age groups");
+    }
   }
   if (!input2.discussionNotes && !input2.prayerPoints && !input2.welfareObservation && !input2.scripture) {
     throw new HttpError(400, "Write at least one note");
@@ -53786,9 +53922,18 @@ var injuryInput = external_exports.object({
 });
 async function reportInjury(me2, input2) {
   requireStaff(me2);
-  const player = await one(`SELECT intramural_id AS "intramuralId", first_name AS "firstName" FROM players WHERE id = $1`, [input2.playerId]);
+  const player = await one(
+    `SELECT intramural_id AS "intramuralId", first_name AS "firstName", category FROM players WHERE id = $1`,
+    [input2.playerId]
+  );
   if (!player) throw new HttpError(404, "That player does not exist");
   await requirePermission(me2, "injuries.report", player.intramuralId);
+  if (!canAccessAgeGroup(me2, player.intramuralId, player.category)) {
+    throw new HttpError(403, "You only have access to players in your assigned age groups");
+  }
+  if (input2.sessionId && await sessionIntramural(input2.sessionId) !== player.intramuralId) {
+    throw new HttpError(400, "That session is not in this intramural");
+  }
   const row = await one(
     `INSERT INTO injuries (player_id, session_id, severity, body_part, description, action_taken, reported_by, client_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (client_id) DO NOTHING RETURNING id`,
@@ -53843,6 +53988,9 @@ async function submitSessionReport(me2, input2) {
   );
   if (!s) throw new HttpError(404, "That session does not exist");
   await requirePermission(me2, "mentorship.write", s.intramuralId);
+  if (input2.ageGroup && !canAccessAgeGroup(me2, s.intramuralId, input2.ageGroup)) {
+    throw new HttpError(403, "You can only submit reports for your assigned age groups");
+  }
   if (!input2.attendanceSummary && !input2.playerProgress && !input2.pitchNotes) throw new HttpError(400, "Write at least one note for the admins");
   const row = await one(
     `INSERT INTO session_reports (session_id, coach_id, age_group, present_count, roster_count, attendance_summary, player_progress, pitch_notes, client_id)
@@ -53888,7 +54036,7 @@ sessionRoutes.get("/intramurals/:id/sessions", async (req, res) => {
 });
 sessionRoutes.get("/sessions/upcoming", async (req, res) => {
   const user = me(req);
-  const ids = user.isSuperAdmin ? null : user.role === "parent" ? user.childIntramurals : user.intramurals;
+  const ids = visibleIntramuralIds(user);
   const visible = [];
   for (const id of ids ?? (await query(`SELECT id FROM intramurals WHERE NOT archived`)).map((r) => r.id)) {
     try {
@@ -53924,7 +54072,9 @@ sessionRoutes.get("/sessions/:id", async (req, res) => {
     [s.id]
   );
   const coaches = await query(
-    `SELECT u.id, u.name FROM user_intramurals ui JOIN users u ON u.id = ui.user_id WHERE ui.intramural_id = $1 AND u.status = 'active' ORDER BY u.name`,
+    `SELECT u.id, u.name FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+      WHERE ui.intramural_id = $1 AND u.role IN ('super_admin', 'admin', 'coach') AND u.status = 'active'
+      ORDER BY u.name`,
     [s.intramuralId]
   );
   res.json(
@@ -53955,11 +54105,17 @@ var sessionInput = external_exports.object({
 });
 sessionRoutes.post("/intramurals/:id/sessions", async (req, res) => {
   const user = me(req);
+  requireStaff(user);
   const id = Number(req.params.id);
   const s = sessionInput.parse(req.body);
   const ref = await requireSee(user, id);
   const isEvent = s.kind === "camp" || s.kind === "clinic" || s.kind === "tournament";
-  if (!can(user, "schedules.edit", ref) && !(isEvent && can(user, "can_manage_virtues_or_events", ref))) {
+  if (isEvent) {
+    if (user.isSuperAdmin) requireAllowed(user, "intramurals.edit");
+    else if (!can(user, "can_manage_virtues_or_events", ref)) {
+      throw new HttpError(403, 'You need the "can_manage_virtues_or_events" permission for this');
+    }
+  } else if (!can(user, "schedules.edit", ref)) {
     throw new HttpError(403, 'You need the "can_edit_schedule" permission for this');
   }
   if (s.endTime <= s.startTime) throw new HttpError(400, "The session must end after it starts");
@@ -54006,20 +54162,36 @@ var updateInput2 = sessionInput.partial().extend({
 });
 sessionRoutes.patch("/sessions/:id", async (req, res) => {
   const user = me(req);
+  requireStaff(user);
   const id = Number(req.params.id);
   const current = await one(`SELECT ${SESSION_FIELDS} FROM sessions s WHERE s.id = $1`, [id]);
   if (!current) throw new HttpError(404, "That session does not exist");
   const input2 = updateInput2.parse(req.body);
   const { version: version2, roles, ...rest } = input2;
   const touchesSchedule = Object.keys(rest).length > 0;
-  if (touchesSchedule) await requirePermission(user, "schedules.edit", current.intramuralId);
+  const ref = await requireSee(user, current.intramuralId);
+  const effectiveKind = rest.kind ?? current.kind;
+  const isEvent = ["camp", "clinic", "tournament"].includes(effectiveKind) || ["camp", "clinic", "tournament"].includes(current.kind);
+  if (touchesSchedule) {
+    if (isEvent) {
+      if (user.isSuperAdmin) requireAllowed(user, "intramurals.edit");
+      else if (!can(user, "can_manage_virtues_or_events", ref)) {
+        throw new HttpError(403, 'You need the "can_manage_virtues_or_events" permission for this');
+      }
+    } else {
+      await requirePermission(user, "schedules.edit", current.intramuralId);
+    }
+  }
   if (roles) await requirePermission(user, "roles.assign", current.intramuralId);
-  if (!touchesSchedule && !roles) await requireSee(user, current.intramuralId);
   if (roles) {
     const assigned = new Set(
-      (await query(`SELECT user_id AS id FROM user_intramurals WHERE intramural_id = $1`, [current.intramuralId])).map((r) => r.id)
+      (await query(
+        `SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+            WHERE ui.intramural_id = $1 AND u.role IN ('super_admin', 'admin', 'coach') AND u.status = 'active'`,
+        [current.intramuralId]
+      )).map((r) => r.id)
     );
-    for (const r of roles) if (r.userId && !assigned.has(r.userId)) throw new HttpError(400, "Only coaches of this intramural can take a role");
+    for (const r of roles) if (r.userId && !assigned.has(r.userId)) throw new HttpError(400, "Only active coaches of this intramural can take a role");
   }
   const start = rest.startTime ?? hhmm(current.startTime);
   const end = rest.endTime ?? hhmm(current.endTime);
@@ -54066,9 +54238,10 @@ sessionRoutes.patch("/sessions/:id", async (req, res) => {
 });
 sessionRoutes.delete("/sessions/:id", async (req, res) => {
   const user = me(req);
+  requireStaff(user);
+  requireAllowed(user, "intramurals.edit");
   const s = await one(`SELECT intramural_id AS "intramuralId", kind FROM sessions WHERE id = $1`, [Number(req.params.id)]);
   if (!s) throw new HttpError(404, "That session does not exist");
-  await requirePermission(user, "schedules.edit", s.intramuralId);
   if (s.kind === "training") throw new HttpError(400, "Regular sessions are cancelled, not deleted");
   await query(`DELETE FROM sessions WHERE id = $1`, [Number(req.params.id)]);
   res.json({ ok: true });
@@ -54090,7 +54263,7 @@ playerRoutes.get("/intramurals/:id/players", async (req, res) => {
   const ref = await requirePermission(user, "roster.view", id);
   const q = String(req.query.q ?? "").trim().toLowerCase();
   const canViewPayments = can(user, "can_view_payment_status", ref) || can(user, "payments.manage", ref);
-  const mine = req.query.mine === "1" ? (await one(`SELECT age_groups AS "ageGroups" FROM user_intramurals WHERE user_id = $1 AND intramural_id = $2`, [user.id, id]))?.ageGroups ?? [] : [];
+  const scopedAgeGroups = coachAgeGroups(user, id) ?? [];
   const rows = await query(
     `SELECT ${PLAYER_FIELDS}, ${GUARDIAN_FIELDS},
             EXISTS (SELECT 1 FROM parent_children pc WHERE pc.player_id = p.id AND pc.verified_at IS NOT NULL) AS "hasParentAccount",
@@ -54099,7 +54272,7 @@ playerRoutes.get("/intramurals/:id/players", async (req, res) => {
         AND ($2 = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || $2 || '%')
         AND (cardinality($3::text[]) = 0 OR p.category = ANY($3::text[]))
       ORDER BY p.category, p.first_name, p.last_name`,
-    [id, q, mine]
+    [id, q, scopedAgeGroups]
   );
   res.json(canViewPayments ? rows : rows.map(({ unpaidAlerts: _u, ...rest }) => rest));
 });
@@ -54122,9 +54295,18 @@ var editInput = external_exports.object({
 }).partial();
 playerRoutes.patch("/players/:id", async (req, res) => {
   const user = me(req);
+  requireStaff(user);
   const p = await requirePlayer(user, Number(req.params.id));
   await requirePermission(user, "players.register", p.intramuralId);
   const e = editInput.parse(req.body);
+  if (e.category !== void 0 && !canAccessAgeGroup(user, p.intramuralId, e.category)) {
+    throw new HttpError(403, "You can only assign players to your assigned age groups");
+  }
+  const im = await one(
+    `SELECT has_virtue_teams AS "hasVirtueTeams" FROM intramurals WHERE id = $1`,
+    [p.intramuralId]
+  );
+  const team = e.team !== void 0 ? im?.hasVirtueTeams ? e.team : "" : void 0;
   const phone = e.guardianPhone ? normalizePhone(e.guardianPhone) : e.guardianPhone;
   if (e.guardianPhone && !phone) throw new HttpError(400, "The parent's phone number does not look right");
   const cols = {
@@ -54133,7 +54315,7 @@ playerRoutes.patch("/players/:id", async (req, res) => {
     date_of_birth: e.dateOfBirth,
     birth_year: e.birthYear,
     category: e.category,
-    team: e.team,
+    team,
     guardian_name: e.guardianName !== void 0 ? titleCaseName(e.guardianName) : void 0,
     guardian_email: e.guardianEmail !== void 0 ? normalizeEmail(e.guardianEmail) : void 0,
     guardian_phone: phone,
@@ -54152,7 +54334,7 @@ playerRoutes.patch("/players/:id", async (req, res) => {
 playerRoutes.get("/players/:id/progress", async (req, res) => {
   const user = me(req);
   const p = await requirePlayer(user, Number(req.params.id));
-  const staff = user.role !== "parent";
+  const staff = user.role !== "parent" && !user.isHeadmaster;
   const season = String(req.query.season ?? seasonOf(today()));
   const player = await one(
     `SELECT ${PLAYER_FIELDS}${staff ? `, ${GUARDIAN_FIELDS}` : ""}, i.name AS "intramuralName", i.color, i.short_code AS "shortCode"
@@ -54238,6 +54420,10 @@ playerRoutes.post("/players/:id/feedback", async (req, res) => {
   const p = await requirePlayer(user, Number(req.params.id));
   await requirePermission(user, "feedback.write", p.intramuralId);
   const f = feedbackInput.parse(req.body);
+  if (f.sessionId) {
+    const sess = await one(`SELECT intramural_id AS "intramuralId" FROM sessions WHERE id = $1`, [f.sessionId]);
+    if (!sess || sess.intramuralId !== p.intramuralId) throw new HttpError(400, "That session is not in this intramural");
+  }
   const row = await one(
     `INSERT INTO coach_feedback (player_id, session_id, category, rating, note, coach_id, visible_to_parent)
      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
@@ -54255,6 +54441,10 @@ playerRoutes.post("/players/:id/virtues", async (req, res) => {
   const p = await requirePlayer(user, Number(req.params.id));
   await requirePermission(user, "virtues.score", p.intramuralId);
   const { sessionId, scores } = virtueInput.parse(req.body);
+  if (sessionId) {
+    const sess = await one(`SELECT intramural_id AS "intramuralId" FROM sessions WHERE id = $1`, [sessionId]);
+    if (!sess || sess.intramuralId !== p.intramuralId) throw new HttpError(400, "That session is not in this intramural");
+  }
   const entries = Object.entries(scores);
   if (!entries.length) throw new HttpError(400, "Score at least one virtue");
   const season = seasonOf(today());
@@ -54288,13 +54478,15 @@ playerRoutes.get("/sessions/:id/attendance", async (req, res) => {
   const s = await one(`SELECT intramural_id AS "intramuralId" FROM sessions WHERE id = $1`, [Number(req.params.id)]);
   if (!s) throw new HttpError(404, "That session does not exist");
   const ref = await requirePermission(user, "roster.view", s.intramuralId);
+  const scopedAgeGroups = coachAgeGroups(user, s.intramuralId) ?? [];
   const rows = await query(
     `SELECT p.id AS "playerId", p.first_name AS "firstName", p.last_name AS "lastName", p.category, p.team,
             a.status, a.checked_in_at AS "checkedInAt", a.recorded_at AS "recordedAt"
        FROM players p LEFT JOIN attendance a ON a.player_id = p.id AND a.session_id = $1
       WHERE p.intramural_id = $2 AND (p.active OR a.status IS NOT NULL)
+        AND (cardinality($3::text[]) = 0 OR p.category = ANY($3::text[]))
       ORDER BY p.category, p.first_name`,
-    [Number(req.params.id), s.intramuralId]
+    [Number(req.params.id), s.intramuralId, scopedAgeGroups]
   );
   res.json({ canTake: can(user, "attendance.take", ref), entries: rows });
 });
@@ -54305,7 +54497,7 @@ playerRoutes.get("/players/:id/emergency", async (req, res) => {
   const user = me(req);
   requireStaff(user);
   const p = await requirePlayer(user, Number(req.params.id));
-  await requirePermission(user, "can_manage_players_attendance", p.intramuralId);
+  await requirePermission(user, "roster.view", p.intramuralId);
   const player = await one(
     `SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName", p.category, p.medical_notes AS "medicalNotes",
             p.guardian_name AS "guardianName", p.guardian_phone AS "guardianPhone", p.guardian_email AS "guardianEmail",
@@ -54361,13 +54553,17 @@ coachingRoutes.get("/intramurals/:id/tally", async (req, res) => {
   requireStaff(user);
   const id = Number(req.params.id);
   await requireSee(user, id);
-  const intramural = await one(`SELECT CASE WHEN program_mode = 'school' THEN teams ELSE '[]'::jsonb END AS teams FROM intramurals WHERE id = $1`, [id]);
+  const intramural = await one(
+    `SELECT has_virtue_teams AS "hasVirtueTeams", teams FROM intramurals WHERE id = $1`,
+    [id]
+  );
+  const hasVirtueTeams = Boolean(intramural?.hasVirtueTeams);
   const since = isDate(String(req.query.since ?? "")) ? String(req.query.since) : `${today().slice(0, 4)}-01-01`;
   const [standings, sportsmanship, matches, awards] = await Promise.all([
-    query(
+    hasVirtueTeams ? query(
       `SELECT team, sum(points) AS points FROM tally_events WHERE intramural_id = $1 AND kind = 'virtue_points' AND created_at >= $2 GROUP BY team`,
       [id, since]
-    ),
+    ) : Promise.resolve([]),
     query(
       `SELECT team, sum(points) AS points FROM tally_events WHERE intramural_id = $1 AND kind = 'sportsmanship' AND created_at >= $2 GROUP BY team ORDER BY 2 DESC`,
       [id, since]
@@ -54388,8 +54584,8 @@ coachingRoutes.get("/intramurals/:id/tally", async (req, res) => {
     )
   ]);
   const points = new Map(standings.map((s) => [s.team, s.points]));
-  const teams = intramural.teams.map((t) => ({ ...t, points: points.get(t.id) ?? 0 }));
-  res.json({ teams, sportsmanship, matches: user.role === "parent" ? matches.map(({ recordedBy: _r, ...m }) => m) : matches, awards });
+  const teams = hasVirtueTeams ? (intramural?.teams ?? []).map((t) => ({ ...t, points: points.get(t.id) ?? 0 })) : [];
+  res.json({ hasVirtueTeams, teams, sportsmanship, matches: user.role === "parent" ? matches.map(({ recordedBy: _r, ...m }) => m) : matches, awards });
 });
 coachingRoutes.post("/intramurals/:id/tally", async (req, res) => {
   res.status(201).json(await addTally(me(req), tallyInput.parse({ ...req.body, intramuralId: Number(req.params.id) })));
@@ -54405,10 +54601,14 @@ coachingRoutes.post("/intramurals/:id/awards", async (req, res) => {
   const user = me(req);
   requireStaff(user);
   const id = Number(req.params.id);
-  await requirePermission(user, "tally.write", id);
+  await requirePermission(user, "can_manage_virtues_or_events", id);
   const a = awardInput.parse(req.body);
   const p = await requirePlayer(user, a.playerId);
   if (p.intramuralId !== id) throw new HttpError(400, "That player is not in this intramural");
+  if (a.sessionId) {
+    const sess = await one(`SELECT intramural_id AS "intramuralId" FROM sessions WHERE id = $1`, [a.sessionId]);
+    if (!sess || sess.intramuralId !== id) throw new HttpError(400, "That session is not in this intramural");
+  }
   const now = today();
   const weekOf = addDays(now, -((weekdayOf(now) + 6) % 7));
   const row = await one(
@@ -54536,11 +54736,15 @@ coachingRoutes.delete("/updates/:id", async (req, res) => {
   const user = me(req);
   requireStaff(user);
   const row = await one(
-    `SELECT id, intramural_id AS "intramuralId", author_id AS "authorId" FROM team_updates WHERE id = $1`,
+    `SELECT u.id, u.intramural_id AS "intramuralId", u.author_id AS "authorId", a.role AS "authorRole"
+       FROM team_updates u LEFT JOIN users a ON a.id = u.author_id WHERE u.id = $1`,
     [Number(req.params.id)]
   );
   if (!row) throw new HttpError(404, "Update not found");
   const ref = await requireSee(user, row.intramuralId);
+  if (!user.isSuperAdmin && (row.authorRole === "super_admin" || row.authorRole === "admin")) {
+    throw new HttpError(403, "Coaches cannot delete updates posted by an Admin or Super Admin");
+  }
   if (!user.isSuperAdmin && row.authorId !== user.id && !can(user, "can_post_updates", ref)) {
     throw new HttpError(403, "You cannot delete this update");
   }
@@ -54604,6 +54808,9 @@ coachingRoutes.get("/intramurals/:id/reports", async (req, res) => {
 });
 coachingRoutes.get("/parent/programs", async (req, res) => {
   const user = me(req);
+  if (user.role !== "parent" && !user.isSuperAdmin) {
+    throw new HttpError(403, "This is only available to parents and admins");
+  }
   res.json(
     await query(
       `SELECT i.id, i.name, i.short_code AS "shortCode", i.color, i.logo, i.kind, i.program_mode AS "programMode",
@@ -54631,7 +54838,48 @@ import { timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 
 // server/lib/mpesa.ts
 var BASE = { sandbox: "https://sandbox.safaricom.co.ke", production: "https://api.safaricom.co.ke" };
+var FETCH_TIMEOUT_MS = 15e3;
+var baseDefaults = null;
+function captureBaseDefaults() {
+  if (!baseDefaults) {
+    baseDefaults = {
+      mode: config2.mpesa.mode,
+      shortcode: config2.mpesa.shortcode,
+      consumerKey: config2.mpesa.consumerKey,
+      consumerSecret: config2.mpesa.consumerSecret,
+      passkey: config2.mpesa.passkey
+    };
+  }
+  return baseDefaults;
+}
+var callbackBaseOverride = "";
 var cachedToken = null;
+async function applyDarajaOverrides() {
+  const defaults2 = captureBaseDefaults();
+  const row = await one(
+    `SELECT mode, shortcode, consumer_key AS "consumerKey", consumer_secret AS "consumerSecret",
+            passkey, callback_base_url AS "callbackBaseUrl", updated_at AS "updatedAt"
+       FROM mpesa_daraja_settings WHERE id = 1`
+  );
+  if (row) {
+    config2.mpesa.mode = row.mode;
+    config2.mpesa.shortcode = row.shortcode || defaults2.shortcode;
+    config2.mpesa.consumerKey = row.consumerKey || defaults2.consumerKey;
+    config2.mpesa.consumerSecret = row.consumerSecret || defaults2.consumerSecret;
+    config2.mpesa.passkey = row.passkey || defaults2.passkey;
+    callbackBaseOverride = (row.callbackBaseUrl || "").replace(/\/$/, "");
+  } else {
+    config2.mpesa.mode = defaults2.mode;
+    config2.mpesa.shortcode = defaults2.shortcode;
+    config2.mpesa.consumerKey = defaults2.consumerKey;
+    config2.mpesa.consumerSecret = defaults2.consumerSecret;
+    config2.mpesa.passkey = defaults2.passkey;
+    callbackBaseOverride = "";
+  }
+  cachedToken = null;
+}
+var loadDarajaFromDb = applyDarajaOverrides;
+var syncDarajaSettings = applyDarajaOverrides;
 function baseUrl() {
   if (config2.mpesa.mode === "mock") throw new Error("mock mode makes no Daraja calls");
   return BASE[config2.mpesa.mode];
@@ -54641,7 +54889,8 @@ async function accessToken() {
   const { consumerKey, consumerSecret } = config2.mpesa;
   if (!consumerKey || !consumerSecret) throw new Error("MPESA_CONSUMER_KEY and MPESA_CONSUMER_SECRET must be set");
   const res = await fetch(`${baseUrl()}/oauth/v1/generate?grant_type=client_credentials`, {
-    headers: { Authorization: `Basic ${Buffer.from(`${consumerKey}:${consumerSecret}`).toString("base64")}` }
+    headers: { Authorization: `Basic ${Buffer.from(`${consumerKey}:${consumerSecret}`).toString("base64")}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
   });
   if (!res.ok) throw new Error(`Daraja auth failed (${res.status})`);
   const body = await res.json();
@@ -54667,7 +54916,8 @@ function password2(timestamp) {
   return Buffer.from(`${config2.mpesa.shortcode}${config2.mpesa.passkey}${timestamp}`).toString("base64");
 }
 function callbackUrl() {
-  return `${config2.publicUrl}/api/mpesa/callback/${config2.mpesa.callbackSecret}`;
+  const base = callbackBaseOverride || config2.publicUrl;
+  return `${base}/api/mpesa/callback/${config2.mpesa.callbackSecret}`;
 }
 var mockDeliver = async () => {
 };
@@ -54698,17 +54948,21 @@ async function stkPush(input2) {
     return { merchantRequestId: merchant, checkoutRequestId: id, customerMessage: "Success. Request accepted for processing" };
   }
   const timestamp = darajaTimestamp();
+  const isTill = input2.method === "till" && Boolean(input2.till);
+  const transactionType = isTill ? "CustomerBuyGoodsOnline" : "CustomerPayBillOnline";
+  const partyB = isTill ? input2.till : config2.mpesa.shortcode;
   const res = await fetch(`${baseUrl()}/mpesa/stkpush/v1/processrequest`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     body: JSON.stringify({
       BusinessShortCode: config2.mpesa.shortcode,
       Password: password2(timestamp),
       Timestamp: timestamp,
-      TransactionType: "CustomerPayBillOnline",
+      TransactionType: transactionType,
       Amount: Math.round(input2.amount),
       PartyA: input2.phone,
-      PartyB: config2.mpesa.shortcode,
+      PartyB: partyB,
       PhoneNumber: input2.phone,
       CallBackURL: callbackUrl(),
       AccountReference: input2.accountReference.slice(0, 12),
@@ -54727,6 +54981,7 @@ async function stkQuery(checkoutRequestId) {
   const res = await fetch(`${baseUrl()}/mpesa/stkpushquery/v1/query`, {
     method: "POST",
     headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     body: JSON.stringify({ BusinessShortCode: config2.mpesa.shortcode, Password: password2(timestamp), Timestamp: timestamp, CheckoutRequestID: checkoutRequestId })
   });
   const body = await res.json().catch(() => ({}));
@@ -54742,8 +54997,25 @@ var mpesaCallbackRoutes = (0, import_express8.Router)();
 var paymentRoutes = (0, import_express8.Router)();
 async function applyStkResult(cb) {
   const result = await transaction(async (c) => {
-    const pay = (await c.query(`SELECT id, player_id, payer_id, amount, status FROM payments WHERE checkout_request_id = $1 FOR UPDATE`, [cb.CheckoutRequestID])).rows[0];
-    if (!pay || pay.status !== "pending") return null;
+    const pay = (await c.query(
+      `SELECT id, player_id, payer_id, amount, status, mpesa_receipt FROM payments WHERE checkout_request_id = $1 FOR UPDATE`,
+      [cb.CheckoutRequestID]
+    )).rows[0];
+    if (!pay) return null;
+    if (pay.status === "completed") {
+      if (Number(cb.ResultCode) === 0 && typeof pay.mpesa_receipt === "string" && pay.mpesa_receipt.startsWith("QRY-")) {
+        const receipt = String(metadataValue(cb, "MpesaReceiptNumber") ?? "");
+        if (receipt && !receipt.startsWith("QRY-")) {
+          await c.query(
+            `UPDATE payments SET mpesa_receipt = $2, raw_callback = $3 WHERE id = $1`,
+            [pay.id, receipt, JSON.stringify(cb)]
+          );
+          return { ...pay, status: "receipt_updated", receipt };
+        }
+      }
+      return null;
+    }
+    if (pay.status !== "pending") return null;
     if (Number(cb.ResultCode) === 0) {
       const amount = Number(metadataValue(cb, "Amount"));
       const receipt = String(metadataValue(cb, "MpesaReceiptNumber") ?? "");
@@ -54760,6 +55032,14 @@ async function applyStkResult(cb) {
         `UPDATE payments SET status = 'completed', mpesa_receipt = $2, result_code = 0, result_desc = $3, raw_callback = $4, completed_at = now() WHERE id = $1`,
         [pay.id, receipt, cb.ResultDesc, JSON.stringify(cb)]
       );
+      const bal = (await c.query(
+        `SELECT coalesce((SELECT sum(amount) FROM fee_items WHERE player_id = $1), 0)
+                - coalesce((SELECT sum(amount) FROM payments WHERE player_id = $1 AND status = 'completed'), 0) AS balance`,
+        [pay.player_id]
+      )).rows[0];
+      if (Number(bal?.balance ?? 0) <= 0) {
+        await c.query(`UPDATE unpaid_alerts SET resolved_at = now() WHERE player_id = $1 AND resolved_at IS NULL`, [pay.player_id]);
+      }
       return { ...pay, status: "completed", receipt };
     }
     const status = Number(cb.ResultCode) === 1032 ? "cancelled" : "failed";
@@ -54773,6 +55053,7 @@ async function applyStkResult(cb) {
     return { ...pay, status };
   });
   if (!result) return "ignored";
+  if (result.status === "receipt_updated") return "applied";
   const player = await one(`SELECT first_name AS "firstName" FROM players WHERE id = $1`, [result.player_id]);
   const people = [.../* @__PURE__ */ new Set([...await parentsOf(result.player_id), ...result.payer_id ? [result.payer_id] : []])];
   await notify(people, {
@@ -54851,7 +55132,9 @@ async function statement(playerId) {
 paymentRoutes.get("/players/:id/account", async (req, res) => {
   const user = me(req);
   const p = await requirePlayer(user, Number(req.params.id));
-  if (user.role !== "parent" && !can(user, "payments.manage", p.ref)) throw new HttpError(403, "You need the payments permission to see fees");
+  if (user.role !== "parent" && !can(user, "can_view_payment_status", p.ref) && !can(user, "payments.manage", p.ref)) {
+    throw new HttpError(403, "You need the payments permission to see fees");
+  }
   res.json(await statement(p.id));
 });
 var feeInput = external_exports.object({
@@ -54906,6 +55189,9 @@ paymentRoutes.post("/players/:id/payments/manual", async (req, res) => {
        JOIN countries c ON c.id = i.country_id WHERE p.id = $1 RETURNING id`,
     [p.id, input2.feeItemId ?? null, input2.method, input2.amount, user.id]
   );
+  if (await amountDue(p.id, null) <= 0) {
+    await query(`UPDATE unpaid_alerts SET resolved_at = now(), resolved_by = $2 WHERE player_id = $1 AND resolved_at IS NULL`, [p.id, user.id]);
+  }
   await audit(user.id, "manual_payment", { playerId: p.id, ...input2 });
   res.status(201).json(row);
 });
@@ -54963,7 +55249,15 @@ paymentRoutes.post("/payments/mpesa", async (req, res) => {
   try {
     const cfg = await paymentConfig(p.intramuralId);
     const info = await one(`SELECT p.first_name AS "firstName", i.short_code AS "shortCode" FROM players p JOIN intramurals i ON i.id = p.intramural_id WHERE p.id = $1`, [p.id]);
-    const push = await stkPush({ phone, amount, accountReference: accountReference(cfg?.accountRefFormat ?? "", { id: p.id, ...info }), description: "Ambassadors" });
+    const push = await stkPush({
+      phone,
+      amount,
+      accountReference: accountReference(cfg?.accountRefFormat ?? "", { id: p.id, ...info }),
+      description: "Ambassadors",
+      method: cfg?.method,
+      paybill: cfg?.paybill,
+      till: cfg?.till
+    });
     await query(`UPDATE payments SET merchant_request_id = $2, checkout_request_id = $3 WHERE id = $1`, [payment.id, push.merchantRequestId, push.checkoutRequestId]);
     res.status(201).json({ paymentId: payment.id, status: "pending", amount, message: "Check your phone and enter your M-PESA PIN." });
   } catch (err) {
@@ -55007,9 +55301,10 @@ paymentRoutes.get("/payments/:id", async (req, res) => {
 paymentRoutes.get("/intramurals/:id/payments", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
-  await requirePermission(user, "payments.manage", id);
+  await requirePermission(user, "can_view_payment_status", id);
   await ensureTermFees([id]);
   const status = external_exports.enum(["all", "completed", "pending", "unpaid"]).catch("all").parse(req.query.status ?? "all");
+  const scopedAgeGroups = coachAgeGroups(user, id) ?? [];
   const [balances, records, config3] = await Promise.all([
     query(
       `SELECT p.id AS "playerId", p.first_name || ' ' || p.last_name AS name, p.category,
@@ -55019,8 +55314,11 @@ paymentRoutes.get("/intramurals/:id/payments", async (req, res) => {
               nullif(concat_ws(', ', nullif(p.guardian_phone, ''),
                 (SELECT string_agg(u.phone, ', ') FROM parent_children pc JOIN users u ON u.id = pc.parent_id
                   WHERE pc.player_id = p.id AND pc.verified_at IS NOT NULL AND u.phone IS NOT NULL AND u.phone <> coalesce(p.guardian_phone, ''))), '') AS "parentPhones"
-         FROM players p WHERE p.intramural_id = $1 AND p.active ORDER BY p.first_name`,
-      [id]
+         FROM players p
+        WHERE p.intramural_id = $1 AND p.active
+          AND (cardinality($2::text[]) = 0 OR p.category = ANY($2::text[]))
+        ORDER BY p.first_name`,
+      [id, scopedAgeGroups]
     ),
     query(
       `SELECT y.id, y.player_id AS "playerId", y.method, y.amount, y.status, y.mpesa_receipt AS receipt, y.phone,
@@ -55029,8 +55327,9 @@ paymentRoutes.get("/intramurals/:id/payments", async (req, res) => {
          FROM payments y JOIN players p ON p.id = y.player_id LEFT JOIN fee_items f ON f.id = y.fee_item_id
          LEFT JOIN users u ON u.id = y.payer_id
         WHERE p.intramural_id = $1 AND ($2 = 'all' OR y.status = $2)
+          AND (cardinality($3::text[]) = 0 OR p.category = ANY($3::text[]))
         ORDER BY y.created_at DESC LIMIT 300`,
-      [id, status === "unpaid" ? "none" : status]
+      [id, status === "unpaid" ? "none" : status, scopedAgeGroups]
     ),
     paymentConfig(id)
   ]);
@@ -55043,8 +55342,9 @@ paymentRoutes.get("/intramurals/:id/payments", async (req, res) => {
     `SELECT coalesce(sum(y.amount) FILTER (WHERE y.status = 'completed'), 0) AS collected,
             count(*) FILTER (WHERE y.status = 'completed')::int AS completed,
             count(*) FILTER (WHERE y.status = 'pending')::int AS pending
-       FROM payments y JOIN players p ON p.id = y.player_id WHERE p.intramural_id = $1`,
-    [id]
+       FROM payments y JOIN players p ON p.id = y.player_id
+      WHERE p.intramural_id = $1 AND (cardinality($2::text[]) = 0 OR p.category = ANY($2::text[]))`,
+    [id, scopedAgeGroups]
   );
   res.json({
     config: config3,
@@ -55081,6 +55381,12 @@ paymentRoutes.post("/unpaid-alerts", async (req, res) => {
   );
   if (players.length !== input2.playerIds.length) throw new HttpError(404, "One of those players does not exist");
   for (const p of players) await requirePermission(user, "payments.manage", p.intramuralId);
+  if (input2.sessionId) {
+    const sess = await one(`SELECT intramural_id AS "intramuralId" FROM sessions WHERE id = $1`, [input2.sessionId]);
+    if (!sess || players.some((p) => p.intramuralId !== sess.intramuralId)) {
+      throw new HttpError(400, "That session is not in this player's intramural");
+    }
+  }
   let created = 0;
   for (const p of players) {
     await query(
@@ -55103,7 +55409,9 @@ paymentRoutes.post("/unpaid-alerts", async (req, res) => {
 paymentRoutes.get("/players/:id/unpaid-alerts", async (req, res) => {
   const user = me(req);
   const p = await requirePlayer(user, Number(req.params.id));
-  if (user.role !== "parent" && !can(user, "payments.manage", p.ref)) throw new HttpError(403, "Not allowed");
+  if (user.role !== "parent" && !can(user, "can_view_payment_status", p.ref) && !can(user, "payments.manage", p.ref)) {
+    throw new HttpError(403, "Not allowed");
+  }
   res.json(
     await query(
       `SELECT a.id, a.title, a.amount, a.note, a.created_at AS "createdAt", a.resolved_at AS "resolvedAt",
@@ -55118,13 +55426,16 @@ paymentRoutes.get("/intramurals/:id/unpaid-alerts", async (req, res) => {
   const user = me(req);
   const id = Number(req.params.id);
   await requirePermission(user, "can_view_payment_status", id);
+  const scopedAgeGroups = coachAgeGroups(user, id) ?? [];
   res.json(
     await query(
       `SELECT a.id, a.player_id AS "playerId", p.first_name || ' ' || p.last_name AS "playerName", p.category,
               a.title, a.amount, a.note, a.created_at AS "createdAt"
          FROM unpaid_alerts a JOIN players p ON p.id = a.player_id
-        WHERE p.intramural_id = $1 AND a.resolved_at IS NULL ORDER BY a.created_at DESC`,
-      [id]
+        WHERE p.intramural_id = $1 AND a.resolved_at IS NULL
+          AND (cardinality($2::text[]) = 0 OR p.category = ANY($2::text[]))
+        ORDER BY a.created_at DESC`,
+      [id, scopedAgeGroups]
     )
   );
 });
@@ -55164,6 +55475,15 @@ function lit(s) {
 function field(cfg, key) {
   return cfg.fieldMap[key] ?? "";
 }
+function safeFormulaField(name) {
+  return name.replace(/[{}]/g, "").trim();
+}
+function normalizeCategory(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const m = trimmed.match(/^(?:under|u)\s*(\d{1,2})$/i);
+  return m ? `U${m[1]}` : trimmed;
+}
 function mapRecord(cfg, rec) {
   const get = (key) => {
     const f = field(cfg, key);
@@ -55182,7 +55502,7 @@ function mapRecord(cfg, rec) {
     recordId: rec.id,
     firstName,
     lastName,
-    category: get("category"),
+    category: normalizeCategory(get("category")),
     guardianName: get("guardianName"),
     guardianEmail: get("guardianEmail"),
     guardianPhone: get("guardianPhone"),
@@ -55192,6 +55512,7 @@ function mapRecord(cfg, rec) {
 async function airtableFetch(cfg, path4, init = {}) {
   const res = await fetch(`https://api.airtable.com/v0/${cfg.baseId}/${encodeURIComponent(cfg.tableName)}${path4}`, {
     ...init,
+    signal: AbortSignal.timeout(15e3),
     headers: { Authorization: `Bearer ${token(cfg)}`, "Content-Type": "application/json", ...init.headers ?? {} }
   });
   const body = await res.json().catch(() => ({}));
@@ -55200,7 +55521,7 @@ async function airtableFetch(cfg, path4, init = {}) {
 }
 async function searchPlayers(intramuralId, q) {
   const cfg = await loadConfig(intramuralId);
-  const nameFields = [field(cfg, "name"), field(cfg, "firstName"), field(cfg, "lastName")].filter(Boolean);
+  const nameFields = [field(cfg, "name"), field(cfg, "firstName"), field(cfg, "lastName")].map(safeFormulaField).filter(Boolean);
   if (!nameFields.length) throw new HttpError(400, "Tell the app which Airtable field holds the player's name (Setup \u2192 Airtable)");
   const haystack = nameFields.map((f) => `{${f}}`).join(` & " " & `);
   const params = new URLSearchParams({ maxRecords: "20", filterByFormula: `SEARCH(LOWER(${lit(q)}), LOWER(${haystack} & ""))` });
@@ -55268,7 +55589,7 @@ airtableRoutes.get("/intramurals/:id/airtable/search", async (req, res) => {
     res.json([]);
     return;
   }
-  const results = await searchPlayers(id, q.slice(0, 60));
+  const results = (await searchPlayers(id, q.slice(0, 60))).filter((r) => canAccessAgeGroup(user, id, r.category));
   const out = [];
   for (const r of results) {
     const existing = await one(`SELECT id FROM players WHERE intramural_id = $1 AND airtable_record_id = $2`, [id, r.recordId]);
@@ -55278,6 +55599,7 @@ airtableRoutes.get("/intramurals/:id/airtable/search", async (req, res) => {
 });
 airtableRoutes.post("/intramurals/:id/airtable/import", async (req, res) => {
   const user = me(req);
+  requireStaff(user);
   const id = Number(req.params.id);
   await requirePermission(user, "players.register", id);
   const { recordId } = external_exports.object({ recordId: external_exports.string() }).parse(req.body);
@@ -55288,6 +55610,9 @@ airtableRoutes.post("/intramurals/:id/airtable/import", async (req, res) => {
   }
   const r = await getRecord(id, recordId);
   if (!r.firstName) throw new HttpError(400, "That Airtable record has no name");
+  if (!canAccessAgeGroup(user, id, r.category)) {
+    throw new HttpError(403, "You can only import players in your assigned age groups");
+  }
   const result = await registerPlayer(user, {
     intramuralId: id,
     firstName: r.firstName,
@@ -97866,52 +98191,69 @@ var MUTED = "#5B6690";
 var LINE = "#DCE3F2";
 var here = path.dirname(fileURLToPath(import.meta.url));
 var LOGO = [path.resolve(here, "../../web/public/logo.jpg"), path.resolve(here, "../../../web/public/logo.jpg"), path.resolve(here, "../web/logo.jpg"), path.resolve(here, "../../web/logo.jpg"), path.resolve(here, "web/logo.jpg")].find(existsSync);
-async function gatherReport(sessionId) {
+async function gatherReport(sessionId, ageGroups = null) {
   const s = await one(
     `SELECT s.id, s.date, s.kind, s.title, s.opponent, to_char(s.start_time,'HH24:MI') AS "startTime", to_char(s.end_time,'HH24:MI') AS "endTime",
-            s.location, s.roles, s.cancelled, i.id AS "intramuralId", i.name AS "intramuralName", i.teams, i.availability_options AS options,
+            s.location, s.roles, s.cancelled, i.id AS "intramuralId", i.name AS "intramuralName",
+            i.has_virtue_teams AS "hasVirtueTeams", i.teams, i.availability_options AS options,
             c.name AS country
        FROM sessions s JOIN intramurals i ON i.id = s.intramural_id JOIN countries c ON c.id = i.country_id WHERE s.id = $1`,
     [sessionId]
   );
   if (!s) throw new HttpError(404, "That session does not exist");
+  const hasVirtueTeams = Boolean(s.hasVirtueTeams);
+  if (!hasVirtueTeams) s.teams = [];
+  const scoped = ageGroups ?? [];
   const weekStart = addDays(s.date, -((weekdayOf(s.date) + 6) % 7));
   const [attendance, byCategory, poll, matches, teamPoints, equipment, injuries, awards, virtueStars, mentorship] = await Promise.all([
     one(
       `SELECT count(*) FILTER (WHERE a.status = 'present') AS present, count(*) FILTER (WHERE a.status = 'late') AS late,
               count(*) FILTER (WHERE a.status = 'absent') AS absent, count(*) FILTER (WHERE a.status = 'excused') AS excused,
-              (SELECT count(*) FROM players WHERE intramural_id = $2 AND active) AS roster,
+              (SELECT count(*) FROM players p2 WHERE p2.intramural_id = $2 AND p2.active
+                AND (cardinality($4::text[]) = 0 OR p2.category = ANY($4::text[]))) AS roster,
               count(*) FILTER (WHERE p.source = 'walk_in' AND p.created_at::date = $3) AS "walkIns"
-         FROM attendance a JOIN players p ON p.id = a.player_id WHERE a.session_id = $1`,
-      [sessionId, s.intramuralId, s.date]
+         FROM attendance a JOIN players p ON p.id = a.player_id
+        WHERE a.session_id = $1 AND (cardinality($4::text[]) = 0 OR p.category = ANY($4::text[]))`,
+      [sessionId, s.intramuralId, s.date, scoped]
     ),
     query(
       `SELECT coalesce(nullif(p.category,''),'Unassigned') AS category, count(*) AS roster,
               count(a.*) FILTER (WHERE a.status IN ('present','late')) AS attended
          FROM players p LEFT JOIN attendance a ON a.player_id = p.id AND a.session_id = $1
-        WHERE p.intramural_id = $2 AND p.active GROUP BY 1 ORDER BY 1`,
-      [sessionId, s.intramuralId]
+        WHERE p.intramural_id = $2 AND p.active
+          AND (cardinality($3::text[]) = 0 OR p.category = ANY($3::text[]))
+        GROUP BY 1 ORDER BY 1`,
+      [sessionId, s.intramuralId, scoped]
     ),
     query(`SELECT u.name, v.option_id AS "optionId" FROM availability v JOIN users u ON u.id = v.user_id WHERE v.session_id = $1 ORDER BY u.name`, [sessionId]),
     query(`SELECT team, opponent, points, opponent_points AS "opponentPoints", category, note FROM tally_events WHERE session_id = $1 AND kind = 'match' ORDER BY id`, [sessionId]),
-    query(`SELECT team, kind, sum(points) AS points FROM tally_events WHERE session_id = $1 AND kind IN ('virtue_points','sportsmanship') GROUP BY team, kind ORDER BY 3 DESC`, [sessionId]),
+    query(
+      hasVirtueTeams ? `SELECT team, kind, sum(points) AS points FROM tally_events WHERE session_id = $1 AND kind IN ('virtue_points','sportsmanship') GROUP BY team, kind ORDER BY 3 DESC` : `SELECT team, kind, sum(points) AS points FROM tally_events WHERE session_id = $1 AND kind = 'sportsmanship' GROUP BY team, kind ORDER BY 3 DESC`,
+      [sessionId]
+    ),
     query(`SELECT phase, items, notes FROM equipment_checks WHERE session_id = $1`, [sessionId]),
     query(
       `SELECT p.first_name || ' ' || p.last_name AS name, j.severity, j.body_part AS "bodyPart", j.description, j.action_taken AS "actionTaken",
               j.parent_acknowledged_at IS NOT NULL AS acknowledged
-         FROM injuries j JOIN players p ON p.id = j.player_id WHERE j.session_id = $1 OR (p.intramural_id = $2 AND j.created_at::date = $3)`,
-      [sessionId, s.intramuralId, s.date]
+         FROM injuries j JOIN players p ON p.id = j.player_id
+        WHERE (j.session_id = $1 OR (p.intramural_id = $2 AND j.created_at::date = $3))
+          AND (cardinality($4::text[]) = 0 OR p.category = ANY($4::text[]))`,
+      [sessionId, s.intramuralId, s.date, scoped]
     ),
     query(
       `SELECT p.first_name || ' ' || p.last_name AS name, a.award, a.virtue, a.reason
-         FROM character_awards a JOIN players p ON p.id = a.player_id WHERE a.intramural_id = $1 AND (a.session_id = $2 OR a.week_of = $3)`,
-      [s.intramuralId, sessionId, weekStart]
+         FROM character_awards a JOIN players p ON p.id = a.player_id
+        WHERE a.intramural_id = $1 AND (a.session_id = $2 OR a.week_of = $3)
+          AND (cardinality($4::text[]) = 0 OR p.category = ANY($4::text[]))`,
+      [s.intramuralId, sessionId, weekStart, scoped]
     ),
     query(
       `SELECT p.first_name || ' ' || p.last_name AS name, v.virtue, max(v.score) AS score
-         FROM virtue_scores v JOIN players p ON p.id = v.player_id WHERE v.session_id = $1 AND v.score >= 8
+         FROM virtue_scores v JOIN players p ON p.id = v.player_id
+        WHERE v.session_id = $1 AND v.score >= 8
+          AND (cardinality($2::text[]) = 0 OR p.category = ANY($2::text[]))
         GROUP BY 1, 2 ORDER BY 3 DESC, 1 LIMIT 12`,
-      [sessionId]
+      [sessionId, scoped]
     ),
     one(
       `SELECT count(*) AS logs, count(DISTINCT coach_id) AS coaches,
@@ -98082,11 +98424,12 @@ function renderReport(data, generatedBy) {
 }
 reportRoutes.get("/sessions/:id/report.pdf", async (req, res) => {
   const user = me(req);
+  requireStaff(user);
   const sessionId = Number(req.params.id);
   const s = await one(`SELECT intramural_id AS "intramuralId", date FROM sessions WHERE id = $1`, [sessionId]);
   if (!s) throw new HttpError(404, "That session does not exist");
   await requirePermission(user, "reports.generate", s.intramuralId);
-  const data = await gatherReport(sessionId);
+  const data = await gatherReport(sessionId, coachAgeGroups(user, s.intramuralId));
   const doc = renderReport(data, user.name);
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="matchday-report-${data.s.intramuralName.replace(/\W+/g, "-").toLowerCase()}-${s.date}.pdf"`);
@@ -98137,7 +98480,7 @@ controlRoutes.get("/control/privileges", async (req, res) => {
 });
 controlRoutes.put("/control/privileges/:userId", async (req, res) => {
   const actor = me(req);
-  requireSuperAdmin(actor);
+  requireRealSuperAdmin(actor);
   const id = Number(req.params.userId);
   const keys = Object.keys(RESTRICTIONS);
   const { restrictions } = external_exports.object({ restrictions: external_exports.array(external_exports.enum(keys)).max(keys.length) }).parse(req.body);
@@ -98214,6 +98557,76 @@ controlRoutes.put("/control/payment-config/:intramuralId", async (req, res) => {
   const row = await one(`SELECT ${CONFIG_FIELDS} FROM payment_configs WHERE intramural_id = $1`, [id]);
   res.json(row);
 });
+async function darajaSummary() {
+  const row = await one(
+    `SELECT mode, shortcode, consumer_key AS "consumerKey", consumer_secret AS "consumerSecret",
+            passkey, callback_base_url AS "callbackBaseUrl", updated_at AS "updatedAt"
+       FROM mpesa_daraja_settings WHERE id = 1`
+  );
+  const mode = row?.mode ?? config2.mpesa.mode;
+  const shortcode = row?.shortcode || config2.mpesa.shortcode;
+  const consumerKey = row?.consumerKey || config2.mpesa.consumerKey;
+  const hasConsumerKey = Boolean(consumerKey);
+  const hasConsumerSecret = Boolean(row?.consumerSecret || config2.mpesa.consumerSecret);
+  const hasPasskey = Boolean(row?.passkey || config2.mpesa.passkey);
+  return {
+    mode,
+    shortcode,
+    consumerKey,
+    callbackBaseUrl: row?.callbackBaseUrl ?? "",
+    callbackUrl: callbackUrl(),
+    hasConsumerKey,
+    hasConsumerSecret,
+    hasPasskey,
+    configured: mode === "mock" || Boolean(shortcode && hasConsumerKey && hasConsumerSecret && hasPasskey),
+    updatedAt: row?.updatedAt ?? null
+  };
+}
+controlRoutes.get("/control/daraja", async (req, res) => {
+  requireSuperAdmin(me(req));
+  res.json(await darajaSummary());
+});
+var darajaInput = external_exports.object({
+  mode: external_exports.enum(["mock", "sandbox", "production"]),
+  shortcode: external_exports.string().trim().regex(/^\d{0,12}$/, "Shortcode must be digits only").default(""),
+  consumerKey: external_exports.string().trim().max(200).optional(),
+  consumerSecret: external_exports.string().trim().max(200).optional(),
+  passkey: external_exports.string().trim().max(200).optional(),
+  callbackBaseUrl: external_exports.union([external_exports.literal(""), external_exports.url().refine((u) => u.startsWith("https://") || u.startsWith("http://"), "Use an http(s):// URL")]).default("")
+}).refine(
+  (d) => d.mode !== "production" || !d.callbackBaseUrl || d.callbackBaseUrl.startsWith("https://"),
+  { message: "Production Daraja callbacks must use https://", path: ["callbackBaseUrl"] }
+);
+controlRoutes.put("/control/daraja", async (req, res) => {
+  const user = me(req);
+  requireSuperAdmin(user);
+  const d = darajaInput.parse(req.body);
+  await query(
+    `INSERT INTO mpesa_daraja_settings (id, mode, shortcode, consumer_key, consumer_secret, passkey, callback_base_url, updated_by, updated_at)
+     VALUES (1, $1, $2, coalesce($3, ''), coalesce($4, ''), coalesce($5, ''), $6, $7, now())
+     ON CONFLICT (id) DO UPDATE SET
+       mode = EXCLUDED.mode,
+       shortcode = EXCLUDED.shortcode,
+       consumer_key = coalesce($3, mpesa_daraja_settings.consumer_key),
+       consumer_secret = coalesce($4, mpesa_daraja_settings.consumer_secret),
+       passkey = coalesce($5, mpesa_daraja_settings.passkey),
+       callback_base_url = EXCLUDED.callback_base_url,
+       updated_by = EXCLUDED.updated_by,
+       updated_at = now()`,
+    [
+      d.mode,
+      d.shortcode,
+      d.consumerKey ?? null,
+      d.consumerSecret ?? null,
+      d.passkey ?? null,
+      d.callbackBaseUrl.replace(/\/$/, ""),
+      user.id
+    ]
+  );
+  await syncDarajaSettings();
+  await audit(user.id, "daraja_settings_updated", { mode: d.mode, shortcode: d.shortcode, callbackBaseUrl: d.callbackBaseUrl });
+  res.json(await darajaSummary());
+});
 controlRoutes.post("/creator/parents/:id/preview-token", async (req, res) => {
   const user = me(req);
   requireAllowed(user, "parents.preview");
@@ -98225,10 +98638,12 @@ controlRoutes.post("/creator/parents/:id/preview-token", async (req, res) => {
 controlRoutes.get("/players/:id/overview", async (req, res) => {
   const user = me(req);
   const p = await requirePlayer(user, Number(req.params.id));
-  await ensureTermFees([p.intramuralId]);
+  const canSeePayments = user.role === "parent" || (user.isSuperAdmin ? allowed(user, "payments.view") : can(user, "can_view_payment_status", p.ref) || can(user, "payments.manage", p.ref));
+  if (canSeePayments) await ensureTermFees([p.intramuralId]);
   const player = await one(
     `SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName", p.category AS "ageGroup", p.team,
-            i.id AS "intramuralId", i.name AS "intramuralName", i.program_mode AS "programMode", i.teams,
+            i.id AS "intramuralId", i.name AS "intramuralName", i.program_mode AS "programMode",
+            i.has_virtue_teams AS "hasVirtueTeams", i.teams,
             i.location, i.dress_code AS "dressCode", i.categories, i.requirements,
             i.session_weekday AS "sessionWeekday", to_char(i.session_start, 'HH24:MI') AS "sessionStart",
             to_char(i.session_end, 'HH24:MI') AS "sessionEnd",
@@ -98271,7 +98686,7 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
            FROM virtue_scores v LEFT JOIN users u ON u.id = v.recorded_by LEFT JOIN sessions s ON s.id = v.session_id
           WHERE v.player_id = $1 AND v.score >= 8
        ) t ORDER BY at DESC LIMIT 60`,
-      [p.id, user.role !== "parent"]
+      [p.id, user.role !== "parent" && !user.isHeadmaster]
     ),
     // Upcoming camps and events at a club.
     query(
@@ -98280,7 +98695,7 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
           AND coalesce(s.end_date, s.date) >= $2::date ORDER BY s.date LIMIT 5`,
       [p.intramuralId, today()]
     ),
-    paymentCard(p.id),
+    canSeePayments ? paymentCard(p.id) : Promise.resolve(null),
     query(
       `SELECT id, author_name AS "authorName", author_title AS "authorTitle", audience, title, body, urgent, created_at AS "createdAt"
          FROM team_updates
@@ -98289,8 +98704,9 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
       [p.intramuralId]
     )
   ]);
-  const teams = player.teams ?? [];
-  const team = player.programMode === "school" ? teams.find((t) => t.id === player.team || t.name === player.team) ?? null : null;
+  const hasVirtueTeams = Boolean(player.hasVirtueTeams);
+  const teams = hasVirtueTeams ? player.teams ?? [] : [];
+  const team = hasVirtueTeams ? teams.find((t) => t.id === player.team || t.name === player.team) ?? null : null;
   const counts = attendance.reduce(
     (acc, a) => {
       if (a.status === "present" || a.status === "late") acc.attended += 1;
@@ -98302,7 +98718,7 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
   );
   const { teams: _t, requirements, airtableFormUrl, location, dressCode, categories: categories2, sessionWeekday, sessionStart, sessionEnd, ...rest } = player;
   res.json({
-    player: { ...rest, team: team ?? (player.team ? { id: player.team, name: player.team, color: "#0f2147" } : null) },
+    player: { ...rest, hasVirtueTeams, team },
     coaches: coaches.map((c) => c.name),
     coachDetails: coaches.map((c) => ({
       name: c.name,
@@ -98461,13 +98877,200 @@ controlRoutes.get("/analytics/attendance", async (req, res) => {
   });
 });
 
+// server/routes/headmaster.ts
+var import_express13 = __toESM(require_express2(), 1);
+var headmasterRoutes = (0, import_express13.Router)();
+headmasterRoutes.get("/headmaster/overview", async (req, res) => {
+  const user = me(req);
+  const intramuralId = requireHeadmaster(user);
+  const row = await one(
+    `SELECT i.id, i.slug, i.name, i.short_code AS "shortCode", i.kind, i.color, i.logo,
+            i.coordinator_name AS "coordinatorName", i.program_mode AS "programMode",
+            i.has_virtue_teams AS "hasVirtueTeams", i.session_weekday AS "sessionWeekday",
+            to_char(i.session_start, 'HH24:MI') AS "sessionStart",
+            to_char(i.session_end, 'HH24:MI') AS "sessionEnd",
+            i.location, i.dress_code AS "dressCode", i.requirements, i.teams, i.categories,
+            to_char(i.term_start, 'YYYY-MM-DD') AS "termStart",
+            to_char(i.term_end, 'YYYY-MM-DD') AS "termEnd",
+            coalesce(pc.term_label, '') AS "termLabel",
+            c.name AS "countryName", c.currency, c.time_zone AS "timeZone"
+       FROM intramurals i
+       JOIN countries c ON c.id = i.country_id
+       LEFT JOIN payment_configs pc ON pc.intramural_id = i.id
+      WHERE i.id = $1 AND NOT i.archived`,
+    [intramuralId]
+  );
+  if (!row) throw new HttpError(404, "Your assigned school was not found");
+  await ensureUpcomingSessions(intramuralId);
+  const hasVirtueTeams = Boolean(row.hasVirtueTeams);
+  const teams = hasVirtueTeams ? row.teams ?? [] : [];
+  const yearStart = `${today(row.timeZone).slice(0, 4)}-01-01`;
+  const [summaryRow, byAgeGroupRaw, recentSessionsRaw, virtuePoints, recentReports, updates] = await Promise.all([
+    one(
+      `SELECT (SELECT count(*)::int FROM players WHERE intramural_id = $1 AND active) AS "totalPlayers",
+              (SELECT count(*)::int FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+                WHERE ui.intramural_id = $1 AND u.role IN ('super_admin', 'admin', 'coach') AND u.status = 'active') AS "totalCoaches",
+              (SELECT count(DISTINCT s.id)::int FROM sessions s
+                WHERE s.intramural_id = $1 AND NOT s.cancelled AND s.date <= current_date AND s.date >= $2::date) AS "sessionsHeld",
+              (SELECT count(*)::int FROM sessions s
+                WHERE s.intramural_id = $1 AND NOT s.cancelled AND s.date > current_date AND s.date <= current_date + 35) AS "upcomingSessions",
+              (SELECT round(100.0 * count(*) FILTER (WHERE a.status IN ('present', 'late')) / nullif(count(*), 0))::int
+                 FROM attendance a JOIN sessions s ON s.id = a.session_id
+                WHERE s.intramural_id = $1 AND NOT s.cancelled AND s.date >= current_date - 90) AS "attendanceRate",
+              (SELECT count(*)::int FROM injuries j JOIN players p ON p.id = j.player_id
+                WHERE p.intramural_id = $1 AND j.created_at >= now() - interval '30 days') AS "recentInjuries",
+              (SELECT count(*)::int FROM character_awards WHERE intramural_id = $1 AND week_of >= $2::date) AS "awardsCount"`,
+      [intramuralId, yearStart]
+    ),
+    query(
+      `SELECT coalesce(nullif(p.category, ''), 'Unassigned') AS "ageGroup",
+              count(DISTINCT p.id)::int AS players,
+              count(a.*) FILTER (WHERE s.id IS NOT NULL AND a.status IN ('present', 'late'))::int AS present,
+              count(a.*) FILTER (WHERE s.id IS NOT NULL AND a.status = 'absent')::int AS absent,
+              count(a.*) FILTER (WHERE s.id IS NOT NULL AND a.status = 'excused')::int AS excused,
+              count(a.*) FILTER (WHERE s.id IS NOT NULL)::int AS recorded,
+              round(100.0 * count(a.*) FILTER (WHERE s.id IS NOT NULL AND a.status IN ('present', 'late')) / nullif(count(a.*) FILTER (WHERE s.id IS NOT NULL), 0))::int AS rate
+         FROM players p
+         LEFT JOIN attendance a ON a.player_id = p.id
+         LEFT JOIN sessions s ON s.id = a.session_id AND NOT s.cancelled AND s.date >= current_date - 90
+        WHERE p.intramural_id = $1 AND p.active
+        GROUP BY 1
+        ORDER BY 1`,
+      [intramuralId]
+    ),
+    query(
+      `SELECT s.id, to_char(s.date, 'YYYY-MM-DD') AS date, to_char(s.end_date, 'YYYY-MM-DD') AS "endDate",
+              s.kind, s.title, s.opponent,
+              to_char(s.start_time, 'HH24:MI') AS "startTime", to_char(s.end_time, 'HH24:MI') AS "endTime",
+              s.location,
+              count(a.*) FILTER (WHERE a.status IN ('present', 'late'))::int AS present,
+              count(a.*) FILTER (WHERE a.status = 'present')::int AS "presentCount",
+              count(a.*) FILTER (WHERE a.status = 'late')::int AS "lateCount",
+              count(a.*) FILTER (WHERE a.status = 'absent')::int AS absent,
+              count(a.*) FILTER (WHERE a.status = 'excused')::int AS excused,
+              count(a.*)::int AS recorded,
+              round(100.0 * count(a.*) FILTER (WHERE a.status IN ('present', 'late')) / nullif(count(a.*), 0))::int AS rate
+         FROM sessions s
+         LEFT JOIN attendance a ON a.session_id = s.id
+        WHERE s.intramural_id = $1 AND NOT s.cancelled AND s.date <= current_date
+        GROUP BY s.id
+        ORDER BY s.date DESC, s.start_time DESC
+        LIMIT 15`,
+      [intramuralId]
+    ),
+    hasVirtueTeams ? query(
+      `SELECT team, coalesce(sum(points), 0)::int AS points
+             FROM tally_events
+            WHERE intramural_id = $1 AND kind = 'virtue_points' AND created_at >= $2::date
+            GROUP BY team`,
+      [intramuralId, yearStart]
+    ) : Promise.resolve([]),
+    query(
+      `SELECT r.id, r.session_id AS "sessionId", to_char(s.date, 'YYYY-MM-DD') AS "sessionDate", s.kind,
+              r.age_group AS "ageGroup", r.present_count AS "presentCount", r.roster_count AS "rosterCount",
+              r.attendance_summary AS "attendanceSummary", r.player_progress AS "playerProgress",
+              r.pitch_notes AS "pitchNotes", r.created_at AS "createdAt",
+              u.name AS coach, u.position_title AS "coachTitle"
+         FROM session_reports r
+         JOIN sessions s ON s.id = r.session_id
+         LEFT JOIN users u ON u.id = r.coach_id
+        WHERE s.intramural_id = $1
+        ORDER BY r.created_at DESC
+        LIMIT 20`,
+      [intramuralId]
+    ),
+    query(
+      `SELECT id, author_name AS "authorName", author_title AS "authorTitle",
+              audience, title, body, urgent, created_at AS "createdAt"
+         FROM team_updates
+        WHERE intramural_id = $1
+        ORDER BY created_at DESC
+        LIMIT 20`,
+      [intramuralId]
+    )
+  ]);
+  let virtueStandings = null;
+  if (hasVirtueTeams) {
+    const pts = new Map(virtuePoints.map((v) => [v.team, Number(v.points)]));
+    virtueStandings = teams.map((t) => ({ ...t, points: pts.get(t.id) ?? 0 })).sort((a, b) => b.points - a.points);
+  }
+  const byAgeGroup = byAgeGroupRaw.map((g) => ({
+    ageGroup: g.ageGroup,
+    players: Number(g.players ?? 0),
+    present: Number(g.present ?? 0),
+    attended: Number(g.present ?? 0),
+    absent: Number(g.absent ?? 0),
+    excused: Number(g.excused ?? 0),
+    recorded: Number(g.recorded ?? 0),
+    rate: g.rate ?? null,
+    attendanceRate: g.rate ?? null
+  }));
+  const recentSessions = recentSessionsRaw.map((s) => ({
+    ...s,
+    absentCount: Number(s.absent ?? 0),
+    excusedCount: Number(s.excused ?? 0),
+    recordedCount: Number(s.recorded ?? 0),
+    total: Number(s.recorded ?? 0),
+    dayLabel: WEEKDAYS[weekdayOf(s.date)],
+    timeLabel: `${formatTime12(s.startTime)} \u2013 ${formatTime12(s.endTime)}`
+  }));
+  const activePlayers = Number(summaryRow?.totalPlayers ?? 0);
+  const sessionsHeld = Number(summaryRow?.sessionsHeld ?? 0);
+  const attendanceRate = summaryRow?.attendanceRate ?? null;
+  const upcomingSessions = Number(summaryRow?.upcomingSessions ?? 0);
+  res.json({
+    intramural: {
+      ...row,
+      hasVirtueTeams,
+      teams,
+      dayLabel: sessionDayLabel(row.sessionWeekday)
+    },
+    kpis: {
+      activePlayers,
+      sessionsHeld,
+      attendanceRate,
+      upcomingSessions
+    },
+    summary: {
+      totalPlayers: activePlayers,
+      totalCoaches: Number(summaryRow?.totalCoaches ?? 0),
+      sessionsHeld,
+      upcomingSessions,
+      attendanceRate,
+      recentInjuries: Number(summaryRow?.recentInjuries ?? 0),
+      awardsCount: Number(summaryRow?.awardsCount ?? 0)
+    },
+    byAgeGroup,
+    attendanceByAgeGroup: byAgeGroup,
+    recentSessions,
+    virtueStandings,
+    recentReports,
+    updates
+  });
+});
+
 // server/app.ts
+var ALLOWED_CORS_ORIGINS = /* @__PURE__ */ new Set(["https://localhost", "capacitor://localhost"]);
+function isAllowedCorsOrigin(origin) {
+  return ALLOWED_CORS_ORIGINS.has(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin) || /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin);
+}
 function createApp(webDir) {
-  const app = (0, import_express13.default)();
+  const app = (0, import_express14.default)();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.use(import_express13.default.json({ limit: "1mb" }));
-  app.use((_req, res, next) => {
+  app.use(import_express14.default.json({ limit: "1mb" }));
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && isAllowedCorsOrigin(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    }
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("X-Frame-Options", "DENY");
@@ -98482,14 +99085,14 @@ function createApp(webDir) {
     }
     res.json([{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: pkg, sha256_cert_fingerprints: fingerprints } }]);
   });
-  const api = import_express13.default.Router();
+  const api = import_express14.default.Router();
   api.get("/health", (_req, res) => {
     res.json({ ok: true });
   });
   api.use(publicAuthRoutes, mpesaCallbackRoutes, publicControlRoutes);
   api.use(accountRoutes);
   api.use(requireUser);
-  api.use(controlRoutes, creatorRoutes, peopleRoutes, intramuralRoutes, sessionRoutes, playerRoutes, coachingRoutes, paymentRoutes, airtableRoutes, syncRoutes, reportRoutes);
+  api.use(headmasterRoutes, controlRoutes, creatorRoutes, peopleRoutes, intramuralRoutes, sessionRoutes, playerRoutes, coachingRoutes, paymentRoutes, airtableRoutes, syncRoutes, reportRoutes);
   api.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });
@@ -98500,7 +99103,7 @@ function createApp(webDir) {
   if (webDir && existsSync2(webDir)) {
     const noCache = (res) => res.setHeader("Cache-Control", "no-cache");
     app.use(
-      import_express13.default.static(webDir, {
+      import_express14.default.static(webDir, {
         index: false,
         maxAge: "7d",
         setHeaders: (res, file2) => {
@@ -99088,6 +99691,55 @@ var migrations = [
       );
       CREATE INDEX IF NOT EXISTS team_updates_intramural_idx ON team_updates (intramural_id, created_at DESC);
     `
+  },
+  {
+    id: "006_headmaster_virtues_daraja_isolation",
+    sql: `
+      -- Allow 'headmaster' role on users.
+      DO $$
+      DECLARE
+        con text;
+      BEGIN
+        FOR con IN
+          SELECT conname FROM pg_constraint
+           WHERE conrelid = 'users'::regclass
+             AND contype = 'c'
+             AND pg_get_constraintdef(oid) ILIKE '%role%'
+        LOOP
+          EXECUTE format('ALTER TABLE users DROP CONSTRAINT IF EXISTS %I', con);
+        END LOOP;
+      END $$;
+      ALTER TABLE users ADD CONSTRAINT users_role_check
+        CHECK (role IN ('super_admin', 'admin', 'coach', 'headmaster', 'parent'));
+
+      -- Single-school binding for headmasters.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS headmaster_intramural_id integer REFERENCES intramurals(id) ON DELETE SET NULL;
+
+      -- Virtue Teams apply strictly to Rafiki Classical.
+      ALTER TABLE intramurals ADD COLUMN IF NOT EXISTS has_virtue_teams boolean NOT NULL DEFAULT false;
+      UPDATE intramurals SET has_virtue_teams = true, program_mode = 'school' WHERE slug = 'rafiki';
+      UPDATE intramurals SET has_virtue_teams = false, teams = '[]'::jsonb WHERE slug <> 'rafiki';
+      UPDATE intramurals SET program_mode = 'school' WHERE slug = 'daniels';
+      UPDATE players SET team = ''
+       WHERE intramural_id IN (SELECT id FROM intramurals WHERE has_virtue_teams = false)
+         AND team <> '';
+      DELETE FROM tally_events
+       WHERE kind = 'virtue_points'
+         AND intramural_id IN (SELECT id FROM intramurals WHERE has_virtue_teams = false);
+
+      -- Singleton M-PESA Daraja configuration editable by Admins / Super Admins.
+      CREATE TABLE IF NOT EXISTS mpesa_daraja_settings (
+        id integer PRIMARY KEY CHECK (id = 1),
+        mode text NOT NULL DEFAULT 'mock' CHECK (mode IN ('mock', 'sandbox', 'production')),
+        shortcode text NOT NULL DEFAULT '',
+        consumer_key text NOT NULL DEFAULT '',
+        consumer_secret text NOT NULL DEFAULT '',
+        passkey text NOT NULL DEFAULT '',
+        callback_base_url text NOT NULL DEFAULT '',
+        updated_by integer REFERENCES users(id) ON DELETE SET NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `
   }
 ];
 async function migrate() {
@@ -99125,11 +99777,13 @@ async function createAmbassadors(settings) {
   if (!settings.databaseUrl) throw new Error("ambassadors: databaseUrl is required");
   configure(settings);
   await migrate();
+  await loadDarajaFromDb();
   if (settings.demo) {
     await seedDemo();
     await seedDemoExtras();
     await seedDemoTerm();
     await seedDemoTitles();
+    await seedDemoHeadmasters();
   }
   setInterval(() => {
     getPool().query("SELECT 1").catch(() => {

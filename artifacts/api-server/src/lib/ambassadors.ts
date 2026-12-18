@@ -45,8 +45,18 @@ export async function mountAmbassadors(app: Express): Promise<void> {
   // waking up or unreachable at boot, answer 503 and retry every 60s instead of
   // staying unmounted (404) until a manual redeploy.
   let started: Express | null = null;
+  app.get("/ambassadors", (req, res, next) => {
+    if (req.originalUrl === "/ambassadors" || req.originalUrl.startsWith("/ambassadors?")) {
+      res.redirect(301, req.originalUrl.replace(/^\/ambassadors/, "/ambassadors/"));
+      return;
+    }
+    next();
+  });
   app.use("/ambassadors", (req, res, next) => {
-    if (started) return started(req, res, next);
+    if (started) {
+      started(req, res, next);
+      return;
+    }
     res.status(503).json({ error: "Ambassadors Football is starting; try again in a minute" });
   });
 
