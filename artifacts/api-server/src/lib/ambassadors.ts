@@ -18,8 +18,8 @@ import { logger } from "./logger";
  * own Postgres schema, "ambassadors_football", so interschool's tables are never
  * read or changed. If it fails to start, Rafiki Games starts anyway.
  *
- * Optional settings (Render → Environment):
- *   AMBASSADORS_DEMO=0             turn off demo data and the demo sign-in buttons
+ * Optional settings (Render -> Environment):
+ *   AMBASSADORS_DEMO=1             turn on demo data and the demo sign-in buttons (off by default)
  *   AMBASSADORS_CREATOR_EMAIL      the Super Admin's email (default: INTERSCHOOL_CREATOR_EMAIL)
  *   AMBASSADORS_MPESA_MODE         mock (default) | sandbox | production, with
  *   AMBASSADORS_MPESA_CONSUMER_KEY / _CONSUMER_SECRET / _SHORTCODE / _PASSKEY
@@ -70,7 +70,7 @@ export async function mountAmbassadors(app: Express): Promise<void> {
           creatorEmail: (env["AMBASSADORS_CREATOR_EMAIL"] ?? env["INTERSCHOOL_CREATOR_EMAIL"] ?? "").trim().toLowerCase(),
           tokenSecret,
           publicUrl: publicBase ? `${publicBase}/ambassadors` : undefined,
-          demo: env["AMBASSADORS_DEMO"] !== "0",
+          demo: env["AMBASSADORS_DEMO"] === "1",
           airtableApiKey: env["AMBASSADORS_AIRTABLE_API_KEY"] ?? "",
           mpesa: {
             mode: (env["AMBASSADORS_MPESA_MODE"] as "mock" | "sandbox" | "production" | undefined) ?? "mock",

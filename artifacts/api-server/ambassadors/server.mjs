@@ -52681,6 +52681,24 @@ async function seedDemoHeadmasters() {
     );
   }
 }
+async function lockDemoAccountsIfReady() {
+  const realAdmin = await one(
+    `SELECT id FROM users
+      WHERE role = 'super_admin' AND status = 'active'
+        AND lower(email) NOT LIKE '%@demo.ambassadors'
+        AND lower(email) NOT LIKE '%@ambassadors.demo'
+      LIMIT 1`
+  );
+  if (!realAdmin) return 0;
+  const rows = await query(
+    `UPDATE users
+        SET status = 'suspended', token_version = token_version + 1
+      WHERE status <> 'suspended'
+        AND (lower(email) LIKE '%@demo.ambassadors' OR lower(email) LIKE '%@ambassadors.demo')
+      RETURNING id`
+  );
+  return rows.length;
+}
 
 // server/routes/auth.ts
 var publicAuthRoutes = (0, import_express2.Router)();
@@ -52979,6 +52997,9 @@ creatorRoutes.post("/creator/users", async (req, res) => {
     return created;
   });
   await audit(actor.id, "user_created", { userId: row.id, role: input2.role, positionTitle: input2.positionTitle, headmasterIntramuralId });
+  if (!config2.demo && input2.role === "super_admin") {
+    await lockDemoAccountsIfReady();
+  }
   res.status(201).json({ id: row.id, temporaryPassword: temporary });
 });
 var updateInput = external_exports.object({
@@ -99790,6 +99811,8 @@ async function createAmbassadors(settings) {
     await seedDemoTerm();
     await seedDemoTitles();
     await seedDemoHeadmasters();
+  } else {
+    await lockDemoAccountsIfReady();
   }
   setInterval(() => {
     getPool().query("SELECT 1").catch(() => {
