@@ -52370,7 +52370,8 @@ var DEMO_ACCOUNTS = [
   { role: "Coach", email: "coach@demo.ambassadors", password: DEMO_PASSWORD },
   { role: "Parent", email: "parent@demo.ambassadors", password: DEMO_PASSWORD },
   { role: "Headmaster (Rafiki)", email: "headmaster.rafiki@ambassadors.demo", password: DEMO_HEADMASTER_PASSWORD },
-  { role: "Headmaster (Daniels)", email: "headmaster.daniels@ambassadors.demo", password: DEMO_HEADMASTER_PASSWORD }
+  { role: "Headmaster (Daniels)", email: "headmaster.daniels@ambassadors.demo", password: DEMO_HEADMASTER_PASSWORD },
+  { role: "Headmaster (Rosslyn)", email: "headmaster.rosslyn@ambassadors.demo", password: DEMO_HEADMASTER_PASSWORD }
 ];
 async function seedDemo() {
   const existing = await one(`SELECT count(*) AS n FROM users`);
@@ -52659,8 +52660,14 @@ async function seedDemoHeadmasters() {
   if (!ke) return;
   const rafiki = await one(`SELECT id FROM intramurals WHERE slug = 'rafiki'`);
   const daniels = await one(`SELECT id FROM intramurals WHERE slug = 'daniels'`);
+  const rosslyn = await one(`SELECT id FROM intramurals WHERE slug = 'rosslyn'`);
   const hash3 = await bcryptjs_default.hash(DEMO_HEADMASTER_PASSWORD, 10);
-  if (rafiki) {
+  const headmasters = [
+    rafiki && { email: "headmaster.rafiki@ambassadors.demo", name: "Dr. Grace Wanjiku", title: "Headmaster, Rafiki Classical", intramuralId: rafiki.id },
+    daniels && { email: "headmaster.daniels@ambassadors.demo", name: "Mr. Peter Ochieng", title: "Headmaster, The Daniels Schools", intramuralId: daniels.id },
+    rosslyn && { email: "headmaster.rosslyn@ambassadors.demo", name: "Dr. Sarah Mwangi", title: "Headmaster, Rosslyn Academy", intramuralId: rosslyn.id }
+  ].filter((x) => Boolean(x));
+  for (const hm of headmasters) {
     await query(
       `INSERT INTO users (email, name, position_title, password_hash, role, status, country_id, headmaster_intramural_id)
        VALUES ($1, $2, $3, $4, 'headmaster', 'active', $5, $6)
@@ -52670,20 +52677,7 @@ async function seedDemoHeadmasters() {
              role = 'headmaster',
              status = 'active',
              headmaster_intramural_id = EXCLUDED.headmaster_intramural_id`,
-      ["headmaster.rafiki@ambassadors.demo", "Dr. Grace Wanjiku", "Headmaster \u2014 Rafiki Classical", hash3, ke.id, rafiki.id]
-    );
-  }
-  if (daniels) {
-    await query(
-      `INSERT INTO users (email, name, position_title, password_hash, role, status, country_id, headmaster_intramural_id)
-       VALUES ($1, $2, $3, $4, 'headmaster', 'active', $5, $6)
-       ON CONFLICT (lower(email)) DO UPDATE
-         SET name = EXCLUDED.name,
-             position_title = EXCLUDED.position_title,
-             role = 'headmaster',
-             status = 'active',
-             headmaster_intramural_id = EXCLUDED.headmaster_intramural_id`,
-      ["headmaster.daniels@ambassadors.demo", "Mr. Peter Ochieng", "Headmaster \u2014 The Daniels Schools", hash3, ke.id, daniels.id]
+      [hm.email, hm.name, hm.title, hash3, ke.id, hm.intramuralId]
     );
   }
 }
@@ -52935,8 +52929,14 @@ creatorRoutes.post("/creator/users", async (req, res) => {
     if (input2.headmasterIntramuralId == null) {
       throw new HttpError(400, "Select a school for this headmaster account");
     }
-    const school = await one(`SELECT id FROM intramurals WHERE id = $1 AND NOT archived`, [input2.headmasterIntramuralId]);
+    const school = await one(
+      `SELECT id, slug, name FROM intramurals WHERE id = $1 AND NOT archived`,
+      [input2.headmasterIntramuralId]
+    );
     if (!school) throw new HttpError(400, "Selected school does not exist");
+    if (school.slug === "icc-imara") {
+      throw new HttpError(400, `${school.name} is a youth club and does not have a headmaster account`);
+    }
     headmasterIntramuralId = school.id;
   }
   const phone = input2.phone ? normalizePhone(input2.phone, country.prefix) : null;
@@ -53006,8 +53006,14 @@ creatorRoutes.patch("/creator/users/:id", async (req, res) => {
   if (nextRole === "headmaster") {
     const candidate = input2.headmasterIntramuralId !== void 0 ? input2.headmasterIntramuralId : target.headmasterIntramuralId;
     if (candidate == null) throw new HttpError(400, "Select a school for this headmaster account");
-    const school = await one(`SELECT id FROM intramurals WHERE id = $1 AND NOT archived`, [candidate]);
+    const school = await one(
+      `SELECT id, slug, name FROM intramurals WHERE id = $1 AND NOT archived`,
+      [candidate]
+    );
     if (!school) throw new HttpError(400, "Selected school does not exist");
+    if (school.slug === "icc-imara") {
+      throw new HttpError(400, `${school.name} is a youth club and does not have a headmaster account`);
+    }
     nextHeadmasterIntramuralId = school.id;
   }
   const roleOrSchoolChanged = input2.role !== void 0 && input2.role !== target.role || nextHeadmasterIntramuralId !== target.headmasterIntramuralId;
