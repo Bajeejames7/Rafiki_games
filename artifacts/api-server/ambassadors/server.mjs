@@ -52694,7 +52694,7 @@ async function lockDemoAccountsIfReady() {
     `UPDATE users
         SET status = 'suspended', token_version = token_version + 1
       WHERE status <> 'suspended'
-        AND (lower(email) LIKE '%@demo.ambassadors' OR lower(email) LIKE '%@ambassadors.demo')
+        AND lower(email) = 'director@demo.ambassadors'
       RETURNING id`
   );
   return rows.length;
