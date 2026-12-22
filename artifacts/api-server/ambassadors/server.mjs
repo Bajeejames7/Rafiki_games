@@ -52952,9 +52952,6 @@ creatorRoutes.post("/creator/users", async (req, res) => {
       [input2.headmasterIntramuralId]
     );
     if (!school) throw new HttpError(400, "Selected school does not exist");
-    if (school.slug === "icc-imara") {
-      throw new HttpError(400, `${school.name} is a youth club and does not have a headmaster account`);
-    }
     headmasterIntramuralId = school.id;
   }
   const phone = input2.phone ? normalizePhone(input2.phone, country.prefix) : null;
@@ -53032,9 +53029,6 @@ creatorRoutes.patch("/creator/users/:id", async (req, res) => {
       [candidate]
     );
     if (!school) throw new HttpError(400, "Selected school does not exist");
-    if (school.slug === "icc-imara") {
-      throw new HttpError(400, `${school.name} is a youth club and does not have a headmaster account`);
-    }
     nextHeadmasterIntramuralId = school.id;
   }
   const roleOrSchoolChanged = input2.role !== void 0 && input2.role !== target.role || nextHeadmasterIntramuralId !== target.headmasterIntramuralId;
@@ -98931,6 +98925,109 @@ controlRoutes.get("/analytics/attendance", async (req, res) => {
 // server/routes/headmaster.ts
 var import_express13 = __toESM(require_express2(), 1);
 var headmasterRoutes = (0, import_express13.Router)();
+var HEADMASTER_SECTIONS = ["summary", "attendance", "sessions", "reports", "virtues", "updates"];
+var MESSAGE_COLUMNS = `id, author_name AS "authorName", author_title AS "authorTitle",
+  from_headmaster AS "fromHeadmaster", title, body, created_at AS "createdAt"`;
+function listMessages(intramuralId) {
+  return query(
+    `SELECT ${MESSAGE_COLUMNS} FROM headmaster_messages WHERE intramural_id = $1 ORDER BY created_at DESC LIMIT 50`,
+    [intramuralId]
+  );
+}
+var messageInput = external_exports.object({
+  title: external_exports.string().trim().max(120).default(""),
+  body: external_exports.string().trim().min(1, "Write a message").max(4e3)
+});
+async function postMessage(user, intramuralId, fromHeadmaster, raw) {
+  const m = messageInput.parse(raw);
+  return one(
+    `INSERT INTO headmaster_messages (intramural_id, author_id, author_name, author_title, from_headmaster, title, body)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${MESSAGE_COLUMNS}`,
+    [intramuralId, user.id, user.name, user.positionTitle, fromHeadmaster, m.title, m.body]
+  );
+}
+function requireCoordinator(user, intramuralId) {
+  if (user.isSuperAdmin) return;
+  if (user.status === "active" && user.intramuralRoles[intramuralId] === "coordinator") return;
+  throw new HttpError(403, "Only the intramural coordinator or a Super Admin can message the headmaster");
+}
+headmasterRoutes.post("/headmaster/messages", async (req, res) => {
+  const user = me(req);
+  const intramuralId = requireHeadmaster(user);
+  const msg = await postMessage(user, intramuralId, true, req.body);
+  let to = (await query(
+    `SELECT ui.user_id AS id FROM user_intramurals ui JOIN users u ON u.id = ui.user_id
+        WHERE ui.intramural_id = $1 AND ui.intramural_role = 'coordinator' AND u.status = 'active'`,
+    [intramuralId]
+  )).map((r) => r.id);
+  if (to.length === 0) {
+    to = (await query(`SELECT id FROM users WHERE role IN ('super_admin', 'admin') AND status = 'active'`)).map((r) => r.id);
+  }
+  await notify(to, {
+    kind: "update",
+    title: `Headmaster: ${msg.title || "New message"}`,
+    body: String(msg.body).slice(0, 300),
+    link: `/i/${intramuralId}/headmaster`,
+    authorName: user.name,
+    authorTitle: user.positionTitle
+  });
+  res.status(201).json(msg);
+});
+headmasterRoutes.get("/intramurals/:id/headmaster", async (req, res) => {
+  const user = me(req);
+  const id = Number(req.params.id);
+  await requireSee(user, id);
+  requireCoordinator(user, id);
+  const [school, headmasters, messages] = await Promise.all([
+    one(`SELECT headmaster_sections AS sections FROM intramurals WHERE id = $1`, [id]),
+    query(`SELECT id, name, position_title AS "positionTitle", status FROM users WHERE role = 'headmaster' AND headmaster_intramural_id = $1 ORDER BY name`, [id]),
+    listMessages(id)
+  ]);
+  res.json({ sections: school?.sections ?? HEADMASTER_SECTIONS, allSections: HEADMASTER_SECTIONS, headmasters, messages, canEditSections: user.isSuperAdmin });
+});
+headmasterRoutes.post("/intramurals/:id/headmaster/messages", async (req, res) => {
+  const user = me(req);
+  const id = Number(req.params.id);
+  await requireSee(user, id);
+  requireCoordinator(user, id);
+  const msg = await postMessage(user, id, false, req.body);
+  const heads = await query(
+    `SELECT id FROM users WHERE role = 'headmaster' AND headmaster_intramural_id = $1 AND status = 'active'`,
+    [id]
+  );
+  await notify(heads.map((h) => h.id), {
+    kind: "update",
+    title: msg.title ? String(msg.title) : "New update from the coordinator",
+    body: String(msg.body).slice(0, 300),
+    link: "/",
+    authorName: user.name,
+    authorTitle: user.positionTitle
+  });
+  res.status(201).json(msg);
+});
+headmasterRoutes.delete("/headmaster-messages/:mid", async (req, res) => {
+  const user = me(req);
+  const row = await one(
+    `SELECT author_id AS "authorId", intramural_id AS "intramuralId" FROM headmaster_messages WHERE id = $1`,
+    [Number(req.params.mid)]
+  );
+  if (!row) throw new HttpError(404, "Message not found");
+  if (row.authorId !== user.id && !user.isSuperAdmin) throw new HttpError(403, "You can only delete your own messages");
+  await query(`DELETE FROM headmaster_messages WHERE id = $1`, [Number(req.params.mid)]);
+  res.json({ ok: true });
+});
+headmasterRoutes.put("/intramurals/:id/headmaster/sections", async (req, res) => {
+  const user = me(req);
+  requireSuperAdmin(user);
+  const id = Number(req.params.id);
+  const { sections } = external_exports.object({ sections: external_exports.array(external_exports.enum(HEADMASTER_SECTIONS)) }).parse(req.body);
+  const row = await one(
+    `UPDATE intramurals SET headmaster_sections = $2 WHERE id = $1 RETURNING headmaster_sections AS sections`,
+    [id, [...new Set(sections)]]
+  );
+  if (!row) throw new HttpError(404, "School not found");
+  res.json({ sections: row.sections });
+});
 headmasterRoutes.get("/headmaster/overview", async (req, res) => {
   const user = me(req);
   const intramuralId = requireHeadmaster(user);
@@ -98944,6 +99041,7 @@ headmasterRoutes.get("/headmaster/overview", async (req, res) => {
             to_char(i.term_start, 'YYYY-MM-DD') AS "termStart",
             to_char(i.term_end, 'YYYY-MM-DD') AS "termEnd",
             coalesce(pc.term_label, '') AS "termLabel",
+            i.headmaster_sections AS "headmasterSections",
             c.name AS "countryName", c.currency, c.time_zone AS "timeZone"
        FROM intramurals i
        JOIN countries c ON c.id = i.country_id
@@ -98953,6 +99051,9 @@ headmasterRoutes.get("/headmaster/overview", async (req, res) => {
   );
   if (!row) throw new HttpError(404, "Your assigned school was not found");
   await ensureUpcomingSessions(intramuralId);
+  const sections = new Set(row.headmasterSections ?? HEADMASTER_SECTIONS);
+  const show = (s) => sections.has(s);
+  const messages = await listMessages(intramuralId);
   const hasVirtueTeams = Boolean(row.hasVirtueTeams);
   const teams = hasVirtueTeams ? row.teams ?? [] : [];
   const yearStart = `${today(row.timeZone).slice(0, 4)}-01-01`;
@@ -99069,20 +99170,19 @@ headmasterRoutes.get("/headmaster/overview", async (req, res) => {
   const sessionsHeld = Number(summaryRow?.sessionsHeld ?? 0);
   const attendanceRate = summaryRow?.attendanceRate ?? null;
   const upcomingSessions = Number(summaryRow?.upcomingSessions ?? 0);
+  const hidden = (s, v, empty) => show(s) ? v : empty;
+  const { headmasterSections: _hs, ...school } = row;
   res.json({
+    sections: [...sections],
+    messages,
     intramural: {
-      ...row,
+      ...school,
       hasVirtueTeams,
       teams,
       dayLabel: sessionDayLabel(row.sessionWeekday)
     },
-    kpis: {
-      activePlayers,
-      sessionsHeld,
-      attendanceRate,
-      upcomingSessions
-    },
-    summary: {
+    kpis: hidden("summary", { activePlayers, sessionsHeld, attendanceRate, upcomingSessions }, null),
+    summary: hidden("summary", {
       totalPlayers: activePlayers,
       totalCoaches: Number(summaryRow?.totalCoaches ?? 0),
       sessionsHeld,
@@ -99090,13 +99190,13 @@ headmasterRoutes.get("/headmaster/overview", async (req, res) => {
       attendanceRate,
       recentInjuries: Number(summaryRow?.recentInjuries ?? 0),
       awardsCount: Number(summaryRow?.awardsCount ?? 0)
-    },
-    byAgeGroup,
-    attendanceByAgeGroup: byAgeGroup,
-    recentSessions,
-    virtueStandings,
-    recentReports,
-    updates
+    }, null),
+    byAgeGroup: hidden("attendance", byAgeGroup, []),
+    attendanceByAgeGroup: hidden("attendance", byAgeGroup, []),
+    recentSessions: hidden("sessions", recentSessions, []),
+    virtueStandings: hidden("virtues", virtueStandings, null),
+    recentReports: hidden("reports", recentReports, []),
+    updates: hidden("updates", updates, [])
   });
 });
 
@@ -99790,6 +99890,28 @@ var migrations = [
         updated_by integer REFERENCES users(id) ON DELETE SET NULL,
         updated_at timestamptz NOT NULL DEFAULT now()
       );
+    `
+  },
+  {
+    id: "007_headmaster_channel",
+    sql: `
+      -- Which parts of the school page a headmaster may see (a Super Admin edits this per school).
+      ALTER TABLE intramurals ADD COLUMN IF NOT EXISTS headmaster_sections text[] NOT NULL
+        DEFAULT ARRAY['summary','attendance','sessions','reports','virtues','updates']::text[];
+
+      -- Two-way messages between a school's headmaster and its intramural coordinators.
+      CREATE TABLE IF NOT EXISTS headmaster_messages (
+        id serial PRIMARY KEY,
+        intramural_id integer NOT NULL REFERENCES intramurals(id) ON DELETE CASCADE,
+        author_id integer REFERENCES users(id) ON DELETE SET NULL,
+        author_name text NOT NULL DEFAULT '',
+        author_title text NOT NULL DEFAULT '',
+        from_headmaster boolean NOT NULL,
+        title text NOT NULL DEFAULT '',
+        body text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS headmaster_messages_school ON headmaster_messages (intramural_id, created_at DESC);
     `
   }
 ];
