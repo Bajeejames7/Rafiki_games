@@ -51092,6 +51092,13 @@ authRoutes.post("/auth/login", async (req, res) => {
 authRoutes.get("/auth/me", requireUser, (req, res) => {
   res.json(me(req));
 });
+var ChangeName = external_exports.object({ name: external_exports.string().trim().min(2, "Enter your name").max(80) });
+authRoutes.patch("/auth/me", requireUser, async (req, res) => {
+  const { name } = ChangeName.parse(req.body);
+  const user = me(req);
+  await one("UPDATE users SET name = $1 WHERE id = $2", [name, user.id]);
+  res.json(await loadMe(user.id));
+});
 var ChangePassword = external_exports.object({ current: external_exports.string().min(1), next: password });
 authRoutes.post("/auth/password", requireUser, async (req, res) => {
   const body = ChangePassword.parse(req.body);
