@@ -51953,10 +51953,6 @@ async function createInterschool(settings) {
   if (!settings.databaseUrl) throw new Error("interschool: databaseUrl is required");
   configure(settings);
   await migrate();
-  setInterval(() => {
-    getPool().query("SELECT 1").catch(() => {
-    });
-  }, 10 * 60 * 1e3).unref();
   const here = path2.dirname(fileURLToPath(import.meta.url));
   return createApp(path2.join(here, "web"));
 }

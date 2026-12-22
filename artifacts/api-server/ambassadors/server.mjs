@@ -99815,10 +99815,6 @@ async function createAmbassadors(settings) {
     await lockDemoAccountsIfReady();
   }
   setInterval(() => {
-    getPool().query("SELECT 1").catch(() => {
-    });
-  }, 4 * 60 * 1e3).unref();
-  setInterval(() => {
     processAirtableOutbox().catch((err) => console.error("[ambassadors airtable]", err));
   }, 6e4).unref();
   const here2 = path3.dirname(fileURLToPath2(import.meta.url));
