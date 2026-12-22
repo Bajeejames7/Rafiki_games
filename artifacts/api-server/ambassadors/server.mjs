@@ -50004,7 +50004,7 @@ function isCreatorEmail(email3) {
 async function loadMe(userId) {
   const row = await one(
     `SELECT id, email, phone, name, position_title AS "positionTitle", role, status, country_id AS "countryId",
-            headmaster_intramural_id AS "headmasterIntramuralId",
+            headmaster_intramural_id AS "headmasterIntramuralId", nullif(avatar, '') AS "avatarUrl",
             must_change_password AS "mustChangePassword", token_version AS "tokenVersion"
        FROM users WHERE id = $1`,
     [userId]
@@ -50044,6 +50044,8 @@ async function loadMe(userId) {
   }
   const assignedIds = visibleAssigned.map((a) => a.id);
   const headmasterIntramuralId = isHeadmaster ? row.headmasterIntramuralId ?? null : null;
+  const parentLocked = effectiveRole === "parent" && assignedIds.length > 0;
+  const visibleKids = parentLocked ? kids.filter((k) => assignedIds.includes(k.intramuralId)) : kids;
   return {
     ...row,
     positionTitle: row.positionTitle ?? "",
@@ -50058,8 +50060,8 @@ async function loadMe(userId) {
     intramuralRoles,
     ageGroupsByIntramural,
     grants,
-    children: kids.map((k) => k.id),
-    childIntramurals: [.../* @__PURE__ */ new Set([...kids.map((k) => k.intramuralId), ...effectiveRole === "parent" ? assignedIds : []])]
+    children: visibleKids.map((k) => k.id),
+    childIntramurals: parentLocked ? assignedIds : [.../* @__PURE__ */ new Set([...kids.map((k) => k.intramuralId), ...effectiveRole === "parent" ? assignedIds : []])]
   };
 }
 function me(req) {
@@ -52107,7 +52109,8 @@ var INTRAMURAL_FIELDS = `
 async function ensureUpcomingSessions(intramuralId) {
   const i = await one(
     `SELECT i.session_weekday AS wd, i.session_start AS st, i.session_end AS en, i.location, i.dress_code AS dress,
-            i.default_schedule AS sched, i.default_roles AS roles, c.time_zone AS tz
+            i.default_schedule AS sched, i.default_roles AS roles, c.time_zone AS tz,
+            to_char(i.term_end, 'YYYY-MM-DD') AS "termEnd"
        FROM intramurals i JOIN countries c ON c.id = i.country_id WHERE i.id = $1`,
     [intramuralId]
   );
@@ -52121,7 +52124,8 @@ async function ensureUpcomingSessions(intramuralId) {
     [intramuralId, now, i.wd]
   );
   const first2 = nextWeekday(i.wd, now);
-  const dates = Array.from({ length: 6 }, (_, k) => addDays(first2, k * 7));
+  const weeksToTermEnd = i.termEnd && i.termEnd > first2 ? Math.floor((Date.parse(`${i.termEnd}T00:00:00Z`) - Date.parse(`${first2}T00:00:00Z`)) / (7 * 864e5)) + 1 : 0;
+  const dates = Array.from({ length: Math.min(26, Math.max(6, weeksToTermEnd)) }, (_, k) => addDays(first2, k * 7));
   const roles = i.roles.map((role) => ({ role, userId: null }));
   await query(
     `INSERT INTO sessions (intramural_id, date, kind, start_time, end_time, location, dress_code, schedule, roles)
@@ -52787,6 +52791,22 @@ accountRoutes.patch("/me", async (req, res) => {
   ).catch(duplicateMessage);
   res.json(await loadMe(user.id));
 });
+var avatarInput = external_exports.object({
+  image: external_exports.string().max(2e5, "That picture is too big").regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Choose a JPEG, PNG or WebP picture")
+});
+accountRoutes.put("/me/avatar", async (req, res) => {
+  const user = me(req);
+  if (user.previewBy) throw new HttpError(403, "Preview is read-only");
+  const { image } = avatarInput.parse(req.body);
+  await query(`UPDATE users SET avatar = $2 WHERE id = $1`, [user.id, image]);
+  res.json(await loadMe(user.id));
+});
+accountRoutes.delete("/me/avatar", async (req, res) => {
+  const user = me(req);
+  if (user.previewBy) throw new HttpError(403, "Preview is read-only");
+  await query(`UPDATE users SET avatar = '' WHERE id = $1`, [user.id]);
+  res.json(await loadMe(user.id));
+});
 accountRoutes.post("/me/password", async (req, res) => {
   const user = me(req);
   const input2 = external_exports.object({ current: external_exports.string(), next: password }).parse(req.body);
@@ -52890,7 +52910,7 @@ creatorRoutes.get("/creator/users", async (req, res) => {
   const countryId = req.query.countryId ? Number(req.query.countryId) : null;
   const users = await query(
     `SELECT u.id, u.email, u.phone, u.name, u.position_title AS "positionTitle", u.role, u.status, u.country_id AS "countryId", c.name AS country, u.created_at AS "createdAt",
-            u.headmaster_intramural_id AS "headmasterIntramuralId", hm.name AS "headmasterIntramuralName",
+            u.headmaster_intramural_id AS "headmasterIntramuralId", hm.name AS "headmasterIntramuralName", nullif(u.avatar, '') AS "avatarUrl",
             coalesce((SELECT array_agg(intramural_id ORDER BY intramural_id) FROM user_intramurals WHERE user_id = u.id), '{}') AS intramurals,
             coalesce((SELECT json_agg(json_build_object(
                           'intramuralId', ui.intramural_id,
@@ -54075,9 +54095,11 @@ sessionRoutes.get("/sessions/upcoming", async (req, res) => {
   const rows = await query(
     `SELECT ${SESSION_FIELDS}, i.name AS "intramuralName", i.color, i.short_code AS "shortCode"
        FROM sessions s JOIN intramurals i ON i.id = s.intramural_id
-      WHERE s.intramural_id = ANY($1) AND s.date BETWEEN current_date - 1 AND current_date + 35
-      ORDER BY s.date, s.start_time LIMIT 40`,
-    [visible]
+      WHERE s.intramural_id = ANY($1) AND s.date >= current_date - 1
+        AND s.date <= CASE WHEN $2 THEN greatest(current_date + 35, coalesce(i.term_end, current_date + 35)) ELSE current_date + 35 END
+      ORDER BY s.date, s.start_time LIMIT $3`,
+    // Parents see the whole term; staff see five weeks.
+    [visible, user.role === "parent", user.role === "parent" ? 200 : 40]
   );
   res.json(rows.map((r) => decorate(user.role === "parent" ? { ...r, roles: void 0 } : r)));
 });
@@ -54873,8 +54895,14 @@ coachingRoutes.get("/parent/programs", async (req, res) => {
          LEFT JOIN airtable_configs a ON a.intramural_id = i.id
          LEFT JOIN payment_configs pc ON pc.intramural_id = i.id
         WHERE NOT i.archived AND ($1::int IS NULL OR i.country_id = $1)
+          AND ($3::int[] IS NULL OR i.id = ANY($3::int[]))
         ORDER BY (i.id = ANY($2::int[])) DESC, i.position, i.name`,
-      [user.isSuperAdmin ? null : user.countryId, user.childIntramurals]
+      [
+        user.isSuperAdmin ? null : user.countryId,
+        user.childIntramurals,
+        // Parents a Super Admin tied to a school only see that school.
+        user.role === "parent" && user.intramurals.length > 0 ? user.intramurals : null
+      ]
     )
   );
 });
@@ -99953,6 +99981,13 @@ var migrations = [
         created_at timestamptz NOT NULL DEFAULT now()
       );
       CREATE INDEX IF NOT EXISTS headmaster_messages_school ON headmaster_messages (intramural_id, created_at DESC);
+    `
+  },
+  {
+    id: "008_profile_pictures",
+    sql: `
+      -- Profile picture for every account (a small square JPEG as a data URL, set from the Account page).
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar text NOT NULL DEFAULT '';
     `
   }
 ];
