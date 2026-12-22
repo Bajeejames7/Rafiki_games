@@ -54881,6 +54881,9 @@ function captureBaseDefaults() {
 }
 var callbackBaseOverride = "";
 var cachedToken = null;
+function clearMpesaTokenCache() {
+  cachedToken = null;
+}
 async function applyDarajaOverrides() {
   const defaults2 = captureBaseDefaults();
   const row = await one(
@@ -54923,6 +54926,19 @@ async function accessToken() {
   const body = await res.json();
   cachedToken = { token: body.access_token, expires: Date.now() + Number(body.expires_in) * 1e3 };
   return cachedToken.token;
+}
+async function testDarajaConnection() {
+  if (config2.mpesa.mode === "mock") return "Mock mode: payments are simulated and Safaricom is not contacted.";
+  const missing = [
+    !config2.mpesa.shortcode && "Business Shortcode",
+    !config2.mpesa.consumerKey && "Consumer Key",
+    !config2.mpesa.consumerSecret && "Consumer Secret",
+    !config2.mpesa.passkey && "Passkey"
+  ].filter(Boolean);
+  if (missing.length) throw new Error(`Still missing: ${missing.join(", ")}.`);
+  clearMpesaTokenCache();
+  await accessToken();
+  return `Connected to Safaricom ${config2.mpesa.mode === "production" ? "Production" : "Sandbox"}. Your consumer key and secret are accepted. Payments will go to shortcode ${config2.mpesa.shortcode}.`;
 }
 function darajaTimestamp(date5 = /* @__PURE__ */ new Date()) {
   const parts = Object.fromEntries(
@@ -98624,6 +98640,14 @@ var darajaInput = external_exports.object({
   (d) => d.mode !== "production" || !d.callbackBaseUrl || d.callbackBaseUrl.startsWith("https://"),
   { message: "Production Daraja callbacks must use https://", path: ["callbackBaseUrl"] }
 );
+controlRoutes.post("/control/daraja/test", async (req, res) => {
+  requireSuperAdmin(me(req));
+  try {
+    res.json({ ok: true, message: await testDarajaConnection() });
+  } catch (err) {
+    res.json({ ok: false, message: err instanceof Error ? err.message : "Could not reach Safaricom" });
+  }
+});
 controlRoutes.put("/control/daraja", async (req, res) => {
   const user = me(req);
   requireSuperAdmin(user);
