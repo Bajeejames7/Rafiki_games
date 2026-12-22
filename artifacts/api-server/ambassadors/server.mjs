@@ -53330,7 +53330,8 @@ creatorRoutes.get("/creator/parents", async (_req, res) => {
               u.must_change_password AS "mustChangePassword",
               coalesce((SELECT array_agg(intramural_id ORDER BY intramural_id) FROM user_intramurals WHERE user_id = u.id), '{}') AS intramurals,
               coalesce((SELECT json_agg(json_build_object('playerId', p.id, 'name', p.first_name || ' ' || p.last_name,
-                         'category', p.category, 'intramuralId', i.id, 'intramuralName', i.name, 'verified', pc.verified_at IS NOT NULL) ORDER BY p.first_name)
+                         'category', p.category, 'intramuralId', i.id, 'intramuralName', i.name, 'verified', pc.verified_at IS NOT NULL,
+                         'team', p.team, 'requestedTeam', p.requested_team, 'hasVirtueTeams', i.has_virtue_teams, 'teams', i.teams) ORDER BY p.first_name)
                 FROM parent_children pc JOIN players p ON p.id = pc.player_id JOIN intramurals i ON i.id = p.intramural_id
                WHERE pc.parent_id = u.id), '[]') AS children
          FROM users u WHERE u.role = 'parent' ORDER BY u.status = 'pending' DESC, u.name`
@@ -53839,7 +53840,7 @@ async function registerPlayer(me2, input2) {
   }
   return { id: row.id, duplicate: false };
 }
-var VIRTUE_AMOUNTS = [-50, 50, 100, 200];
+var VIRTUE_AMOUNTS = [-50, -10, 10, 20, 50, 100, 200];
 var tallyInput = external_exports.object({
   intramuralId: external_exports.number().int(),
   sessionId: external_exports.number().int().nullable().optional(),
@@ -53850,11 +53851,22 @@ var tallyInput = external_exports.object({
   points: external_exports.number().int().min(-50).max(200).default(0),
   opponentPoints: external_exports.number().int().min(0).max(50).default(0),
   category: external_exports.string().max(40).default(""),
-  note: external_exports.string().max(500).default("")
+  note: external_exports.string().max(500).default(""),
+  /** Virtue points for one child: they count for that child's team. */
+  playerId: external_exports.number().int().nullable().optional()
 });
 async function addTally(me2, input2) {
   requireStaff(me2);
   await requirePermission(me2, "tally.write", input2.intramuralId);
+  if (input2.playerId && input2.kind === "virtue_points") {
+    const kid = await one(
+      `SELECT intramural_id AS "intramuralId", team, category FROM players WHERE id = $1 AND active`,
+      [input2.playerId]
+    );
+    if (!kid || kid.intramuralId !== input2.intramuralId) throw new HttpError(400, "That child is not in this intramural");
+    if (!kid.team) throw new HttpError(400, "Connect this child to a virtue team first");
+    input2 = { ...input2, team: kid.team, category: input2.category || kid.category };
+  }
   if (input2.kind === "virtue_points" || input2.kind === "sportsmanship") {
     const im = await one(
       `SELECT has_virtue_teams AS "hasVirtueTeams", teams FROM intramurals WHERE id = $1`,
@@ -53865,7 +53877,7 @@ async function addTally(me2, input2) {
     }
     if (im?.hasVirtueTeams && !(im.teams ?? []).some((t) => t.id === input2.team)) throw new HttpError(400, "Choose one of the virtue teams");
     if (input2.kind === "virtue_points" && !VIRTUE_AMOUNTS.includes(input2.points) && input2.points !== 1) {
-      throw new HttpError(400, "Virtue points are given as -50, +50, +100 or +200");
+      throw new HttpError(400, "Virtue points are given as -50, -10, +10, +20, +50, +100 or +200");
     }
   }
   if (input2.kind !== "virtue_points" && input2.points > 50) throw new HttpError(400, "That score is too high");
@@ -53874,8 +53886,8 @@ async function addTally(me2, input2) {
   }
   if (input2.sessionId && await sessionIntramural(input2.sessionId) !== input2.intramuralId) throw new HttpError(400, "That session is not in this intramural");
   const row = await one(
-    `INSERT INTO tally_events (intramural_id, session_id, kind, team, opponent, points, opponent_points, category, note, recorded_by, client_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    `INSERT INTO tally_events (intramural_id, session_id, kind, team, opponent, points, opponent_points, category, note, recorded_by, client_id, player_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      ON CONFLICT (client_id) DO NOTHING RETURNING id`,
     [
       input2.intramuralId,
@@ -53888,7 +53900,8 @@ async function addTally(me2, input2) {
       input2.category,
       input2.note,
       me2.id,
-      input2.clientId ?? null
+      input2.clientId ?? null,
+      input2.kind === "virtue_points" ? input2.playerId ?? null : null
     ]
   );
   return { id: row?.id ?? null, duplicate: !row };
@@ -98904,6 +98917,7 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
   const teams = hasVirtueTeams ? player.teams ?? [] : [];
   const team = hasVirtueTeams ? teams.find((t) => t.id === player.team || t.name === player.team) ?? null : null;
   let virtueStandings = null;
+  let childVirtue = null;
   if (hasVirtueTeams) {
     const now = today();
     const monday = addDays(now, -((weekdayOf(now) + 6) % 7));
@@ -98915,6 +98929,20 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
       [p.intramuralId, now, monday, `${now.slice(0, 4)}-01-01`]
     );
     const by = new Map(rows.map((r) => [r.team, r]));
+    const [mineTotal, mineRecent] = await Promise.all([
+      one(
+        `SELECT coalesce(sum(points), 0)::int AS points FROM tally_events
+          WHERE player_id = $1 AND kind = 'virtue_points' AND created_at >= $2::date`,
+        [p.id, `${now.slice(0, 4)}-01-01`]
+      ),
+      query(
+        `SELECT t.id, t.points, t.team, t.note, t.created_at AS "createdAt", u.name AS coach
+           FROM tally_events t LEFT JOIN users u ON u.id = t.recorded_by
+          WHERE t.player_id = $1 AND t.kind = 'virtue_points' ORDER BY t.created_at DESC, t.id DESC LIMIT 10`,
+        [p.id]
+      )
+    ]);
+    childVirtue = { points: Number(mineTotal?.points ?? 0), recent: mineRecent };
     virtueStandings = teams.map((t) => ({ ...t, points: Number(by.get(t.id)?.points ?? 0), today: Number(by.get(t.id)?.today ?? 0), week: Number(by.get(t.id)?.week ?? 0) })).sort((a, b) => b.points - a.points);
   }
   const counts = attendance.reduce(
@@ -98930,6 +98958,7 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
   res.json({
     player: { ...rest, hasVirtueTeams, team },
     virtueStandings,
+    childVirtue,
     coaches: coaches.map((c) => c.name),
     coachDetails: coaches.map((c) => ({
       name: c.name,
@@ -99277,7 +99306,9 @@ headmasterRoutes.get("/headmaster/overview", async (req, res) => {
       [intramuralId]
     ),
     hasVirtueTeams ? query(
-      `SELECT team, coalesce(sum(points), 0)::int AS points
+      `SELECT team, coalesce(sum(points), 0)::int AS points,
+                  coalesce(sum(points) FILTER (WHERE (created_at AT TIME ZONE 'Africa/Nairobi')::date = (now() AT TIME ZONE 'Africa/Nairobi')::date), 0)::int AS today,
+                  coalesce(sum(points) FILTER (WHERE (created_at AT TIME ZONE 'Africa/Nairobi')::date >= date_trunc('week', now() AT TIME ZONE 'Africa/Nairobi')::date), 0)::int AS week
              FROM tally_events
             WHERE intramural_id = $1 AND kind = 'virtue_points' AND created_at >= $2::date
             GROUP BY team`,
@@ -99309,8 +99340,8 @@ headmasterRoutes.get("/headmaster/overview", async (req, res) => {
   ]);
   let virtueStandings = null;
   if (hasVirtueTeams) {
-    const pts = new Map(virtuePoints.map((v) => [v.team, Number(v.points)]));
-    virtueStandings = teams.map((t) => ({ ...t, points: pts.get(t.id) ?? 0 })).sort((a, b) => b.points - a.points);
+    const pts = new Map(virtuePoints.map((v) => [v.team, v]));
+    virtueStandings = teams.map((t) => ({ ...t, points: Number(pts.get(t.id)?.points ?? 0), today: Number(pts.get(t.id)?.today ?? 0), week: Number(pts.get(t.id)?.week ?? 0) })).sort((a, b) => b.points - a.points);
   }
   const byAgeGroup = byAgeGroupRaw.map((g) => ({
     ageGroup: g.ageGroup,
@@ -100093,6 +100124,14 @@ var migrations = [
       -- A parent picks their child's virtue team (Rafiki only); an admin confirms it into players.team.
       ALTER TABLE players ADD COLUMN IF NOT EXISTS requested_team text NOT NULL DEFAULT '';
       ALTER TABLE players ADD COLUMN IF NOT EXISTS requested_team_at timestamptz;
+    `
+  },
+  {
+    id: "010_child_virtue_points",
+    sql: `
+      -- Virtue points a coach gives for one child's behaviour or performance (they count for the child's team).
+      ALTER TABLE tally_events ADD COLUMN IF NOT EXISTS player_id integer REFERENCES players(id) ON DELETE SET NULL;
+      CREATE INDEX IF NOT EXISTS tally_events_player ON tally_events (player_id) WHERE player_id IS NOT NULL;
     `
   }
 ];
