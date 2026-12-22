@@ -4,8 +4,8 @@
 // filled in by vite.config.ts. Data (/api) is never cached here — the app
 // keeps its own saved copy of that (see web/src/lib/offline.ts).
 
-const CACHE = "ambassadors-mxyod54y";
-const FILES = ["index.html","assets/index-pcc6cWQL.js","assets/index-whVIpPhq.css","logo.jpg","hero.jpg","manifest.webmanifest","logos/rafiki.png","logos/daniels.png","logos/icc-imara.png","logos/rosslyn.png","backgrounds/cover.jpg","backgrounds/rafiki.jpg","backgrounds/daniels.jpg","backgrounds/icc-imara.jpg","backgrounds/rosslyn.jpg"];
+const CACHE = "ambassadors-mxyp1wbp";
+const FILES = ["index.html","assets/index-Bq-xp-9u.js","assets/index-whVIpPhq.css","logo.jpg","hero.jpg","manifest.webmanifest","logos/rafiki.png","logos/daniels.png","logos/icc-imara.png","logos/rosslyn.png","backgrounds/cover.jpg","backgrounds/rafiki.jpg","backgrounds/daniels.jpg","backgrounds/icc-imara.jpg","backgrounds/rosslyn.jpg"];
 const SHELL = "index.html";
 const NAVIGATION_TIMEOUT_MS = 4000;
 
