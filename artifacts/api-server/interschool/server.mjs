@@ -49309,6 +49309,9 @@ async function requireUser(req, _res, next) {
 function requireAdmin(user) {
   if (!user.isAdmin) throw new HttpError(403, "Only admins can do this");
 }
+function requireCoach(user) {
+  if (user.role === "parent" && !user.isAdmin) throw new HttpError(403, "Parents can view this but not change it");
+}
 function requireSuperAdmin(user) {
   if (!user.isSuperAdmin) throw new HttpError(403, "Only Abel and James (super admins) can do this");
 }
@@ -51316,7 +51319,7 @@ programRoutes.put("/programs/:slug/coordinators", async (req, res) => {
     if (userIds.length > 0) {
       await query(
         `INSERT INTO program_admins (program_id, user_id)
-         SELECT $1, id FROM users WHERE id = ANY($2::int[])`,
+         SELECT $1, id FROM users WHERE id = ANY($2::int[]) AND role <> 'parent'`,
         [p.id, userIds],
         client
       );
@@ -51439,6 +51442,7 @@ sessionRoutes.put("/programs/:slug/sessions/:date/roles", async (req, res) => {
 var AvailabilityBody = external_exports.object({ optionId: external_exports.string().min(1).max(20) });
 sessionRoutes.put("/programs/:slug/sessions/:date/availability", async (req, res) => {
   const user = me(req);
+  requireCoach(user);
   const p = await findProgram(req.params.slug);
   const date5 = checkDate(req.params.date);
   const { optionId } = AvailabilityBody.parse(req.body);
@@ -51452,6 +51456,7 @@ sessionRoutes.put("/programs/:slug/sessions/:date/availability", async (req, res
 });
 sessionRoutes.delete("/programs/:slug/sessions/:date/availability", async (req, res) => {
   const user = me(req);
+  requireCoach(user);
   const p = await findProgram(req.params.slug);
   const date5 = checkDate(req.params.date);
   await query("DELETE FROM availability WHERE program_id = $1 AND date = $2 AND user_id = $3", [p.id, date5, user.id]);
@@ -51503,6 +51508,7 @@ var TallyBody = external_exports.object({
 });
 tallyRoutes.post("/programs/:slug/tally", async (req, res) => {
   const user = me(req);
+  requireCoach(user);
   const p = await findProgram(req.params.slug);
   const body = TallyBody.parse(req.body);
   if (!p.teams.some((t) => t.id === body.teamId)) throw new HttpError(400, "Unknown team");
@@ -51535,6 +51541,7 @@ tallyRoutes.get("/programs/:slug/updates", async (req, res) => {
 var UpdateBody = external_exports.object({ body: external_exports.string().trim().min(1, "Write something first").max(2e3) });
 tallyRoutes.post("/programs/:slug/updates", async (req, res) => {
   const user = me(req);
+  requireCoach(user);
   const p = await findProgram(req.params.slug);
   const { body } = UpdateBody.parse(req.body);
   await query("INSERT INTO updates (program_id, user_id, author, body) VALUES ($1, $2, $3, $4)", [
@@ -51589,7 +51596,7 @@ var NewPerson = external_exports.object({
   name: external_exports.string().trim().min(2, "Enter their name").max(80),
   email: email3,
   password,
-  role: external_exports.enum(["user", "admin"]).default("user")
+  role: external_exports.enum(["user", "admin", "parent"]).default("user")
 });
 userRoutes.post("/users", async (req, res) => {
   requireAdmin(me(req));
@@ -51615,13 +51622,14 @@ function checkPower(actor, subject, touchesAdmin) {
     throw new HttpError(403, "Only Abel and James can change an admin's account");
   }
 }
-var RoleBody = external_exports.object({ role: external_exports.enum(["user", "admin"]) });
+var RoleBody = external_exports.object({ role: external_exports.enum(["user", "admin", "parent"]) });
 userRoutes.patch("/users/:id/role", async (req, res) => {
   const actor = me(req);
   const { role } = RoleBody.parse(req.body);
   const subject = await target(req.params.id);
   checkPower(actor, subject, subject.role === "admin" && role !== "admin");
   await query("UPDATE users SET role = $1 WHERE id = $2", [role, subject.id]);
+  if (role === "parent") await query("DELETE FROM program_admins WHERE user_id = $1", [subject.id]);
   res.json({ ok: true });
 });
 var PasswordBody = external_exports.object({ password });
@@ -51916,6 +51924,16 @@ var migrations = [
       UPDATE programs SET background = 'backgrounds/daniels.jpg'   WHERE slug = 'daniels';
       UPDATE programs SET background = 'backgrounds/icc-imara.jpg' WHERE slug = 'icc-imara';
       UPDATE programs SET background = 'backgrounds/rosslyn.jpg'   WHERE slug = 'rosslyn';
+    `
+  },
+  {
+    // Parents: accounts Abel, James or an admin create with a temporary
+    // password. They can see sessions, the calendar and the tally, but not
+    // answer the coach poll, score, or post updates.
+    id: "007_parent_role",
+    sql: `
+      ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+      ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('user', 'admin', 'superadmin', 'parent'));
     `
   }
 ];
