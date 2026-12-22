@@ -52883,6 +52883,20 @@ async function staffInIntramural(intramuralId) {
   );
   return rows.map((r) => r.id);
 }
+async function parentApprovers(intramuralId) {
+  const rows = await query(
+    `SELECT u.id FROM users u WHERE u.role IN ('super_admin', 'admin') AND u.status = 'active'
+     UNION
+     SELECT ui.user_id FROM user_intramurals ui
+       JOIN users u ON u.id = ui.user_id AND u.status = 'active'
+       JOIN user_permissions up ON up.user_id = ui.user_id AND up.permission = 'parents.approve'
+            AND (up.intramural_id IS NULL OR up.intramural_id = ui.intramural_id)
+            AND (up.expires_at IS NULL OR up.expires_at > now())
+      WHERE ui.intramural_id = $1`,
+    [intramuralId]
+  );
+  return rows.map((r) => r.id);
+}
 async function allAdmins() {
   const rows = await query(`SELECT id FROM users WHERE role IN ('admin', 'super_admin') AND status = 'active'`);
   return rows.map((r) => r.id);
@@ -54302,7 +54316,7 @@ sessionRoutes.put("/sessions/:id/availability", async (req, res) => {
 var import_express6 = __toESM(require_express2(), 1);
 var playerRoutes = (0, import_express6.Router)();
 var PLAYER_FIELDS = `p.id, p.intramural_id AS "intramuralId", p.first_name AS "firstName", p.last_name AS "lastName",
-  p.date_of_birth AS "dateOfBirth", p.birth_year AS "birthYear", p.category, p.team, p.source, p.active, p.airtable_record_id AS "airtableRecordId", p.created_at AS "createdAt"`;
+  p.date_of_birth AS "dateOfBirth", p.birth_year AS "birthYear", p.category, p.team, nullif(p.requested_team, '') AS "requestedTeam", p.source, p.active, p.airtable_record_id AS "airtableRecordId", p.created_at AS "createdAt"`;
 var GUARDIAN_FIELDS = `p.guardian_name AS "guardianName", p.guardian_email AS "guardianEmail", p.guardian_phone AS "guardianPhone", p.medical_notes AS "medicalNotes"`;
 playerRoutes.get("/intramurals/:id/players", async (req, res) => {
   const user = me(req);
@@ -54567,6 +54581,88 @@ playerRoutes.get("/players/:id/emergency", async (req, res) => {
   if (player.guardianPhone) contacts.push({ name: player.guardianName || "Parent", phone: player.guardianPhone });
   for (const pa of parents) if (pa.phone && !contacts.some((c) => c.phone === pa.phone)) contacts.push({ name: pa.name, phone: pa.phone });
   res.json({ ...player, contacts, parents, recentInjuries: injuries });
+});
+async function virtueTeams(intramuralId) {
+  const im = await one(
+    `SELECT has_virtue_teams AS "hasVirtueTeams", teams, name FROM intramurals WHERE id = $1`,
+    [intramuralId]
+  );
+  if (!im?.hasVirtueTeams) throw new HttpError(400, "Virtue teams are only used at Rafiki Classical");
+  return im;
+}
+playerRoutes.put("/players/:id/team-request", async (req, res) => {
+  const user = me(req);
+  if (user.role !== "parent" || user.previewBy) throw new HttpError(403, "Only the child's parent can choose a team");
+  const p = await requirePlayer(user, Number(req.params.id));
+  const im = await virtueTeams(p.intramuralId);
+  const { team } = external_exports.object({ team: external_exports.string().max(40) }).parse(req.body);
+  const chosen = im.teams.find((t) => t.id === team);
+  if (!chosen) throw new HttpError(400, "Choose one of the four virtue teams");
+  const row = await one(
+    `UPDATE players SET requested_team = $2, requested_team_at = now() WHERE id = $1 RETURNING first_name AS "firstName", team`,
+    [p.id, team]
+  );
+  if (row && row.team !== team) {
+    await notify(await parentApprovers(p.intramuralId), {
+      kind: "approval",
+      title: `${row.firstName}'s parent chose the ${chosen.name} team`,
+      body: "Confirm or change it in the Players tab.",
+      link: `/i/${p.intramuralId}/players`
+    });
+  } else if (row) {
+    await query(`UPDATE players SET requested_team = '', requested_team_at = NULL WHERE id = $1`, [p.id]);
+  }
+  res.json({ ok: true, requestedTeam: row && row.team !== team ? team : null });
+});
+playerRoutes.get("/intramurals/:id/team-requests", async (req, res) => {
+  const user = me(req);
+  requireStaff(user);
+  const id = Number(req.params.id);
+  await requirePermission(user, "players.register", id);
+  res.json(
+    await query(
+      `SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName", p.category, p.team,
+              p.requested_team AS "requestedTeam", p.requested_team_at AS "requestedAt"
+         FROM players p WHERE p.intramural_id = $1 AND p.active AND p.requested_team <> ''
+        ORDER BY p.requested_team_at`,
+      [id]
+    )
+  );
+});
+playerRoutes.post("/players/:id/team-request/decide", async (req, res) => {
+  const user = me(req);
+  requireStaff(user);
+  const p = await requirePlayer(user, Number(req.params.id));
+  await requirePermission(user, "players.register", p.intramuralId);
+  const im = await virtueTeams(p.intramuralId);
+  const { team, decline } = external_exports.object({ team: external_exports.string().max(40).optional(), decline: external_exports.boolean().optional() }).parse(req.body);
+  const row = await one(
+    `SELECT first_name AS "firstName", requested_team AS "requestedTeam" FROM players WHERE id = $1`,
+    [p.id]
+  );
+  if (decline) {
+    await query(`UPDATE players SET requested_team = '', requested_team_at = NULL WHERE id = $1`, [p.id]);
+    await notify(await parentsOf(p.id), {
+      kind: "general",
+      title: `${row.firstName}'s team choice was not confirmed`,
+      body: "The coordinator will place your child on a team. You can choose again from your child's page.",
+      link: `/child/${p.id}`
+    });
+    res.json({ ok: true, team: null });
+    return;
+  }
+  const finalId = team || row.requestedTeam;
+  const chosen = im.teams.find((t) => t.id === finalId);
+  if (!chosen) throw new HttpError(400, "Choose one of the four virtue teams");
+  await query(`UPDATE players SET team = $2, requested_team = '', requested_team_at = NULL WHERE id = $1`, [p.id, finalId]);
+  await notify(await parentsOf(p.id), {
+    kind: "general",
+    title: `${row.firstName} is on the ${chosen.name} team`,
+    body: row.requestedTeam && row.requestedTeam !== finalId ? "The coordinator placed your child on a different team from the one you chose." : "",
+    link: `/child/${p.id}`
+  });
+  await audit(user.id, "virtue_team_set", { playerId: p.id, team: finalId });
+  res.json({ ok: true, team: finalId });
 });
 
 // server/routes/coaching.ts
@@ -98741,6 +98837,7 @@ controlRoutes.get("/players/:id/overview", async (req, res) => {
   if (canSeePayments) await ensureTermFees([p.intramuralId]);
   const player = await one(
     `SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName", p.category AS "ageGroup", p.team,
+            nullif(p.requested_team, '') AS "requestedTeam",
             i.id AS "intramuralId", i.name AS "intramuralName", i.program_mode AS "programMode",
             i.has_virtue_teams AS "hasVirtueTeams", i.teams,
             i.location, i.dress_code AS "dressCode", i.categories, i.requirements,
@@ -99988,6 +100085,14 @@ var migrations = [
     sql: `
       -- Profile picture for every account (a small square JPEG as a data URL, set from the Account page).
       ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar text NOT NULL DEFAULT '';
+    `
+  },
+  {
+    id: "009_virtue_team_requests",
+    sql: `
+      -- A parent picks their child's virtue team (Rafiki only); an admin confirms it into players.team.
+      ALTER TABLE players ADD COLUMN IF NOT EXISTS requested_team text NOT NULL DEFAULT '';
+      ALTER TABLE players ADD COLUMN IF NOT EXISTS requested_team_at timestamptz;
     `
   }
 ];
